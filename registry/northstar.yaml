@@ -1,0 +1,280 @@
+# =============================================================================
+# NORTHSTAR RANGE — SINGLE SOURCE OF TRUTH
+# =============================================================================
+# Every table, script, DHCP reservation, firewall rule plan and test case in
+# this repository is generated from THIS file:
+#
+#     python3 tools/ns.py check      # validate (run before every commit)
+#     python3 tools/ns.py generate   # rewrite everything under generated/
+#
+# Never hand-edit files in generated/. Change this file, regenerate, commit
+# both together. If this file and reality disagree, reality is wrong until a
+# change-log entry says otherwise.
+#
+# Fields marked SET-ME must be filled before Phase 1 builds start;
+# `ns.py check` warns until they are.
+# =============================================================================
+
+meta:
+  project: Northstar Industries cyber range (internship lab)
+  registry_version: 3
+  updated: 2026-12-01
+  change_note: >
+    v2 = original 01 DEC 2026 handoff + design review of 30 NOV 2026.
+    Items with `review:` were added or changed by that review; each one is
+    explained in DECISIONS.md and can be reverted by editing this file.
+    v3 (1 Dec) = overseer answers + instructor's prior ATK-02 lab notes: MC01 on Ubuntu 20.04.1,
+    assumed-breach drop box LAN-RED01, per-scenario callback flows, red/blue/reset sets.
+
+lab:
+  domain: northstar.lan        # DEC-001 DECIDED 2026-11-30: northstar.lan
+  netbios: NORTHSTAR
+  wazuh_version: "4.14.x"      # DEC-007: pin latest 4.14 patch; 5.0 is release-candidate only. Never upgrade mid-cohort.
+  wazuh_ports: [1514, 1515]    # 4.x agent ports (5.x would be 1517)
+  mac_prefix: "02:4E:53"       # locally administered; MAC = prefix:VMIDhi:VMIDlo:NIC#
+  server_timezone: UTC
+  time_authority: FW-INT01     # pre-AD; after AD: DC01 is PDC emulator and syncs from FW-INT01
+
+host:
+  node: SET-ME                 # Proxmox node name (single node — bridges have no uplink, so all lab VMs MUST live here)
+  mgmt_ip: SET-ME              # Proxmox management IP (used by isolation tests: every lab zone must FAIL to reach it)
+  mgmt_bridge: vmbr0
+  vm_storage: local-lvm        # must support snapshots incl. EFI/TPM disks (LVM-thin or ZFS; NOT plain directory/raw)
+  iso_storage: local
+  backup_storage: SET-ME       # DEC-006: the existing PBS — its storage ID from Datacenter → Storage
+  restore_bridge_offset: 900   # isolated restore-test bridges: vmbr10 -> vmbr910 ... vmbr99 -> vmbr999
+  restore_vmid_offset: 9000    # restored copies get VMID + 9000 (e.g. 200 -> 9200)
+
+# Role codes used everywhere below. Names live in CONTINUITY.md (not here) so
+# that a personnel change is one edit in one place.
+roles:
+  E0: {title: Overseer / project lead,      deputy: E0D}
+  E0D: {title: Deputy overseer,             deputy: SPONSOR}
+  SPONSOR: {title: Institutional sponsor — supervisor Josh, deputy: E0}
+  E1: {title: Network and virtualization,   deputy: E4}
+  E2: {title: Windows and identity,         deputy: E3}
+  E3: {title: Linux and applications,       deputy: E2}
+  E4: {title: Security operations,          deputy: E1}
+
+networks:
+  - {zone: EXT,      bridge: vmbr10, cidr: 10.10.10.0/24, gateway: 10.10.10.1, firewall: EDGE, purpose: "Simulated Internet: enterprise Red team + Noisemaker"}
+  - {zone: DMZ,      bridge: vmbr20, cidr: 10.10.20.0/24, gateway: 10.10.20.1, firewall: EDGE, purpose: "Public services: web, Minecraft, Jenkins"}
+  - {zone: SRV,      bridge: vmbr30, cidr: 10.10.30.0/24, gateway: 10.10.30.1, firewall: INT,  purpose: "Servers: DC, file server, legacy"}
+  - {zone: LAN,      bridge: vmbr40, cidr: 10.10.40.0/24, gateway: 10.10.40.1, firewall: INT,  purpose: "Corporate workstations (DHCP .100-.199)"}
+  - {zone: SOC,      bridge: vmbr50, cidr: 10.10.50.0/24, gateway: 10.10.50.1, firewall: INT,  purpose: "Wazuh + Blue team desktops"}
+  - {zone: MGMT,     bridge: vmbr60, cidr: 10.10.60.0/24, gateway: null,       firewall: null, purpose: "Firewall admin GUIs only, reached from MGMT-JUMP01 via Proxmox console. Never routed.", review: "was 'reserved/unused'; now the only place firewall GUIs listen (DEC-004)"}
+  - {zone: PRACTICE, bridge: vmbr70, cidr: 10.10.70.0/24, gateway: null,       firewall: null, purpose: "Practice lane. No router, no host IP, no second NIC anywhere."}
+  - {zone: TRANSIT,  bridge: vmbr99, cidr: 10.10.99.0/29, gateway: null,       firewall: BOTH, purpose: "EDGE .1 <-> INT .2 point-to-point"}
+
+dhcp:
+  zone: LAN
+  server: FW-INT01             # OPNsense 25.7+ default = Dnsmasq DHCP; ISC is end-of-life
+  range: [10.10.40.100, 10.10.40.199]
+  dns_before_ad: 10.10.40.1
+  dns_after_ad: 10.10.30.10
+
+# -----------------------------------------------------------------------------
+# Templates: how each kind of VM is created on Proxmox (create-vms.sh installs from
+# ISO; clone-vms.sh full-clones from the sysprepped/cleaned template_vmid, 8001-8099)
+# -----------------------------------------------------------------------------
+templates:
+  opnsense:   {ostype: other, bios: seabios, machine: q35, disk_bus: scsi, nic_model: virtio, agent: false, iso: SET-ME-opnsense.iso}
+  server2022: {template_vmid: 8001, ostype: win11, bios: ovmf,    machine: q35, disk_bus: scsi, nic_model: virtio, agent: true,  efi: true, tpm: false, iso: SET-ME-server2022.iso, extra_iso: virtio-win.iso}
+  server2008r2: {template_vmid: 8007, ostype: w2k8, bios: seabios, machine: pc, disk_bus: sata, nic_model: e1000, agent: false, efi: false, tpm: false, iso: SET-ME-server2008r2-sp1.iso, note: "Option for DEC-024 (EternalBlue). Too old for current VirtIO: SATA disk + e1000 NIC."}
+  server2016: {template_vmid: 8002, ostype: win10, bios: ovmf,    machine: q35, disk_bus: scsi, nic_model: virtio, agent: true,  efi: true, tpm: false, iso: SET-ME-server2016.iso, extra_iso: virtio-win.iso}
+  win11:      {template_vmid: 8003, ostype: win11, bios: ovmf,    machine: q35, disk_bus: scsi, nic_model: virtio, agent: true,  efi: true, tpm: true,  iso: SET-ME-win11.iso, extra_iso: virtio-win.iso}
+  win10:      {template_vmid: 8004, ostype: win10, bios: ovmf,    machine: q35, disk_bus: scsi, nic_model: virtio, agent: true,  efi: true, tpm: false, iso: SET-ME-win10.iso, extra_iso: virtio-win.iso}
+  ubuntu2204srv:  {template_vmid: 8005, ostype: l26, bios: seabios, machine: q35, disk_bus: scsi, nic_model: virtio, agent: true, iso: SET-ME-ubuntu-22.04-live-server-amd64.iso}
+  ubuntu2404srv:  {template_vmid: 8009, ostype: l26, bios: seabios, machine: q35, disk_bus: scsi, nic_model: virtio, agent: true, iso: SET-ME-ubuntu-24.04-live-server-amd64.iso}
+  ubuntu2204desk: {template_vmid: 8010, ostype: l26, bios: seabios, machine: q35, disk_bus: scsi, nic_model: virtio, agent: true, iso: SET-ME-ubuntu-22.04-desktop-amd64.iso}
+  ubuntu2404desk: {template_vmid: 8011, ostype: l26, bios: seabios, machine: q35, disk_bus: scsi, nic_model: virtio, agent: true, iso: SET-ME-ubuntu-24.04-desktop-amd64.iso}
+  ubuntu2004: {template_vmid: 8008, ostype: l26, bios: seabios, machine: q35, disk_bus: scsi, nic_model: virtio, agent: true, iso: ubuntu-20.04.1-live-server-amd64.iso, note: "Exactly 20.04.1 (old-releases.ubuntu.com), GA kernel, never updated: the ATK-02 privilege-escalation step depends on that kernel."}
+  kali:       {template_vmid: 8006, ostype: l26,   bios: seabios, machine: q35, disk_bus: scsi, nic_model: virtio, agent: true,  iso: SET-ME-kali.iso}
+  imported:   {import: true, ostype: l26,   bios: seabios, machine: pc,  disk_bus: ide,  nic_model: e1000,  agent: false, iso: null, note: "Metasploitable2: old kernel; needs IDE disk + e1000 NIC. Disk is imported, not installed."}
+
+# -----------------------------------------------------------------------------
+# Machines.  ram/disk in GB.  set: enterprise | practice
+# wazuh: corp (counts toward the 14-agent gate) | practice | none
+# nics: ip "dhcp" = DHCP reservation on the zone's DHCP server
+# -----------------------------------------------------------------------------
+vms:
+  # ---- Engineer 1: network ---------------------------------------------------
+  - id: 100
+    name: FW-EDGE01
+    os: OPNsense (pin one 26.x release)
+    template: opnsense
+    owner: E1
+    set: enterprise
+    cpu: 2
+    ram: 2
+    disk: 20
+    boot_order: 1
+    wazuh: none
+    nics:
+      - {bridge: vmbr10, ip: 10.10.10.1/24,  opn_if: "WAN  (descr EXT)"}
+      - {bridge: vmbr20, ip: 10.10.20.1/24,  opn_if: "OPT1 (descr DMZ)"}
+      - {bridge: vmbr99, ip: 10.10.99.1/29,  opn_if: "OPT2 (descr TRANSIT)"}
+      - {bridge: vmbr60, ip: 10.10.60.1/24,  opn_if: "LAN  (descr MGMT) — GUI/anti-lockout lives here only", review: "added MGMT NIC (DEC-004)"}
+  - id: 101
+    name: FW-INT01
+    os: OPNsense (same release as EDGE)
+    template: opnsense
+    owner: E1
+    set: enterprise
+    cpu: 2
+    ram: 2
+    disk: 20
+    boot_order: 1
+    wazuh: none
+    nics:
+      - {bridge: vmbr99, ip: 10.10.99.2/29,  opn_if: "WAN  (descr TRANSIT)"}
+      - {bridge: vmbr30, ip: 10.10.30.1/24,  opn_if: "OPT1 (descr SRV)"}
+      - {bridge: vmbr40, ip: 10.10.40.1/24,  opn_if: "OPT2 (descr CORP_LAN) — NOT the OPNsense 'LAN' interface"}
+      - {bridge: vmbr50, ip: 10.10.50.1/24,  opn_if: "OPT3 (descr SOC)"}
+      - {bridge: vmbr60, ip: 10.10.60.2/24,  opn_if: "LAN  (descr MGMT) — GUI/anti-lockout lives here only", review: "added MGMT NIC (DEC-004)"}
+  - id: 110
+    name: MGMT-JUMP01
+    os: Ubuntu Desktop 24.04
+    template: ubuntu2404desk
+    owner: E1
+    set: enterprise
+    cpu: 2
+    ram: 4
+    disk: 40
+    boot_order: 2
+    wazuh: none
+    test_runner: true
+    review: "new: browser for firewall GUIs, reached only through the Proxmox console (DEC-004)"
+    nics:
+      - {bridge: vmbr60, ip: 10.10.60.10/24, gateway: null}
+
+  # ---- Engineer 2: Windows / identity -----------------------------------------
+  - {id: 200, name: CORP-DC01,     os: Windows Server 2022, template: server2022, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80,  boot_order: 2, wazuh: corp, nics: [{bridge: vmbr30, ip: 10.10.30.10/24, gateway: 10.10.30.1}]}
+  - {id: 201, name: CORP-FS01,     os: Windows Server 2022, template: server2022, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 100, boot_order: 3, wazuh: corp, test_runner: true, nics: [{bridge: vmbr30, ip: 10.10.30.20/24, gateway: 10.10.30.1}]}
+  - {id: 202, name: CORP-LEGACY01, os: "Windows Server 2016 (pending DEC-024 — 2008 R2 SP1 is the classic EternalBlue target)", template: server2016, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80,  boot_order: 3, wazuh: corp, nics: [{bridge: vmbr30, ip: 10.10.30.30/24, gateway: 10.10.30.1}]}
+  - {id: 210, name: CORP-PC01, os: Windows 11 Pro, template: win11, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80, boot_order: 4, wazuh: corp, test_runner: true, dhcp_reserved: 10.10.40.101, nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 211, name: CORP-PC02, os: Windows 11 Pro, template: win11, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80, boot_order: 4, wazuh: corp, foothold: true, dhcp_reserved: 10.10.40.102, nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 212, name: CORP-PC03, os: Windows 11 Pro, template: win11, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80, boot_order: 4, wazuh: corp, baseline: true, dhcp_reserved: 10.10.40.103, nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 213, name: CORP-PC04, os: Windows 10 Pro, template: win10, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80, boot_order: 4, wazuh: corp, dhcp_reserved: 10.10.40.104, nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 214, name: CORP-PC05, os: Windows 11 Pro, template: win11, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80, boot_order: 4, wazuh: corp, baseline: true, dhcp_reserved: 10.10.40.105, nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 215, name: CORP-PC06, os: Windows 10 Pro, template: win10, owner: E2, set: enterprise, cpu: 2, ram: 4, disk: 80, boot_order: 4, wazuh: corp, dhcp_reserved: 10.10.40.106, nics: [{bridge: vmbr40, ip: dhcp}]}
+
+  # ---- Engineer 3: Linux / applications ---------------------------------------
+  - {id: 300, name: DMZ-WEB01,   os: Ubuntu Server 22.04, template: ubuntu2204srv, owner: E3, set: enterprise, cpu: 2, ram: 2, disk: 30, boot_order: 3, wazuh: corp, test_runner: true, services: [web], nics: [{bridge: vmbr20, ip: 10.10.20.10/24, gateway: 10.10.20.1}]}
+  - {id: 301, name: DMZ-MC01,    os: "Ubuntu Server 20.04.1, GA kernel held + JRE 8u181 + Minecraft 1.8.8", template: ubuntu2004, owner: E3, set: enterprise, cpu: 4, ram: 4, disk: 40, test_runner: true, review: "was 22.04; the instructor's proven ATK-02 chain needs 20.04.1's kernel (DEC-022)", boot_order: 3, wazuh: corp, services: [minecraft], nics: [{bridge: vmbr20, ip: 10.10.20.20/24, gateway: 10.10.20.1}]}
+  - {id: 302, name: DMZ-DEV01,   os: Ubuntu Server 22.04, template: ubuntu2204srv, owner: E3, set: enterprise, cpu: 2, ram: 4, disk: 40, boot_order: 3, wazuh: corp, services: [jenkins], nics: [{bridge: vmbr20, ip: 10.10.20.30/24, gateway: 10.10.20.1}]}
+  - {id: 310, name: CORP-PC07,   os: Ubuntu Desktop 22.04, template: ubuntu2204desk, owner: E3, set: enterprise, cpu: 2, ram: 4, disk: 60, boot_order: 4, wazuh: corp, test_runner: true, dhcp_reserved: 10.10.40.107, nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 311, name: CORP-PC08,   os: Ubuntu Desktop 22.04, template: ubuntu2204desk, owner: E3, set: enterprise, cpu: 2, ram: 4, disk: 60, boot_order: 4, wazuh: corp, baseline: true, dhcp_reserved: 10.10.40.108, nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 320, name: EXT-NOISE01, os: Ubuntu Server 24.04, template: ubuntu2404srv, owner: E3, set: enterprise, cpu: 2, ram: 2, disk: 30, boot_order: 5, wazuh: none, test_runner: true, nics: [{bridge: vmbr10, ip: 10.10.10.30/24, gateway: 10.10.10.1}]}
+  - {id: 330, name: PRAC-WEB01,    os: Ubuntu Server 24.04 (DVWA + Juice Shop), template: ubuntu2404srv,   owner: E3, set: practice, cpu: 2, ram: 2, disk: 30, boot_order: 1, wazuh: practice, nics: [{bridge: vmbr70, ip: 10.10.70.10/24, gateway: null}]}
+  - {id: 331, name: PRAC-LEGACY01, os: Metasploitable2,                       template: imported, owner: E3, set: practice, cpu: 1, ram: 1, disk: 10, boot_order: 1, wazuh: none,     nics: [{bridge: vmbr70, ip: 10.10.70.20/24, gateway: null}]}
+
+  # ---- Engineer 4: security operations ----------------------------------------
+  - id: 400
+    name: SOC-SIEM01
+    os: Ubuntu Server 24.04 (Wazuh 4.14.x all-in-one)
+    template: ubuntu2404srv
+    owner: E4
+    set: enterprise
+    cpu: 4
+    ram: 16
+    disk: 250
+    boot_order: 2
+    wazuh: none
+    review: "RAM 12->16, disk 150->250: indexer heap + Sysmon volume + a full cohort of retention (DEC-008)"
+    nics: [{bridge: vmbr50, ip: 10.10.50.10/24, gateway: 10.10.50.1}]
+  - {id: 401, name: SOC-BLUE01, access: blue, os: Ubuntu Desktop 24.04, template: ubuntu2404desk, owner: E4, set: enterprise, cpu: 2, ram: 4, disk: 60, boot_order: 5, wazuh: none, test_runner: true, nics: [{bridge: vmbr50, ip: 10.10.50.21/24, gateway: 10.10.50.1}]}
+  - {id: 402, name: SOC-BLUE02, access: blue, os: Ubuntu Desktop 24.04, template: ubuntu2404desk, owner: E4, set: enterprise, cpu: 2, ram: 4, disk: 60, boot_order: 5, wazuh: none, nics: [{bridge: vmbr50, ip: 10.10.50.22/24, gateway: 10.10.50.1}]}
+  - {id: 410, name: EXT-RED01, access: red,  os: Kali Linux (pin release), template: kali, owner: E4, set: enterprise, cpu: 4, ram: 4, disk: 60, boot_order: 5, wazuh: none, test_runner: true, nics: [{bridge: vmbr10, ip: 10.10.10.21/24, gateway: 10.10.10.1}]}
+  - {id: 411, name: EXT-RED02, access: red,  os: Kali Linux (pin release), template: kali, owner: E4, set: enterprise, cpu: 4, ram: 4, disk: 60, boot_order: 5, wazuh: none, nics: [{bridge: vmbr10, ip: 10.10.10.22/24, gateway: 10.10.10.1}]}
+  - {id: 412, name: LAN-RED01, access: red, os: Kali Linux (pin release), template: kali, owner: E4, set: enterprise, cpu: 4, ram: 4, disk: 60, boot_order: 5, wazuh: none, dhcp_reserved: 10.10.40.150, review: "new: assumed-breach attacker box beside the CORP-PC02 foothold; powered off outside ATK-04/05/06 windows (DEC-003)", nics: [{bridge: vmbr40, ip: dhcp}]}
+  - {id: 420, name: PRAC-RED01, access: red, os: Kali Linux (pin release), template: kali, owner: E4, set: practice, cpu: 4, ram: 4, disk: 60, boot_order: 2, wazuh: none, test_runner: true, nics: [{bridge: vmbr70, ip: 10.10.70.21/24, gateway: null}]}
+  - {id: 421, name: PRAC-RED02, access: red, os: Kali Linux (pin release), template: kali, owner: E4, set: practice, cpu: 4, ram: 4, disk: 60, boot_order: 2, wazuh: none, nics: [{bridge: vmbr70, ip: 10.10.70.22/24, gateway: null}]}
+  - {id: 430, name: PRAC-SIEM01, os: Ubuntu Server 24.04 (Wazuh 4.14.x all-in-one), template: ubuntu2404srv, owner: E4, set: practice, cpu: 4, ram: 8, disk: 80, boot_order: 1, wazuh: none, review: "new: Blue interns otherwise have nothing to do until enterprise Phase 2 (DEC-005)", nics: [{bridge: vmbr70, ip: 10.10.70.30/24, gateway: null}]}
+  - {id: 431, name: PRAC-BLUE01, access: blue, os: Ubuntu Desktop 24.04, template: ubuntu2404desk, owner: E4, set: practice, cpu: 2, ram: 4, disk: 40, boot_order: 2, wazuh: none, review: "new (DEC-005)", nics: [{bridge: vmbr70, ip: 10.10.70.41/24, gateway: null}]}
+  - {id: 432, name: PRAC-BLUE02, access: blue, os: Ubuntu Desktop 24.04, template: ubuntu2404desk, owner: E4, set: practice, cpu: 2, ram: 4, disk: 40, boot_order: 2, wazuh: none, review: "new (DEC-005)", nics: [{bridge: vmbr70, ip: 10.10.70.42/24, gateway: null}]}
+
+# -----------------------------------------------------------------------------
+# Services (named port groups used by flows)
+# -----------------------------------------------------------------------------
+services:
+  web:         [tcp/80, tcp/443]
+  minecraft:   [tcp/25565]
+  jenkins:     [tcp/8080]
+  smb:         [tcp/445]
+  ad:          [udp/53, tcp/53, tcp/88, udp/88, tcp/135, tcp/389, udp/389, tcp/445, tcp/464, udp/464, tcp/636, tcp/3268, tcp/3269, udp/123, tcp/49152-65535]
+  dns:         [udp/53, tcp/53]
+  ntp:         [udp/123]
+  wazuh_agent: [tcp/1514, tcp/1515]
+  wazuh_ui:    [tcp/443]
+  syslog:      [udp/514]
+  investigate: [icmp, tcp/22, tcp/3389, tcp/5985]
+  fw_admin:    [tcp/443, tcp/22]
+  callback:    [tcp/1389, tcp/8000, tcp/9001, tcp/9999, tcp/4444]   # ATK-02 notes: LDAP referrer 1389, HTTP 8000, shell 9999, persistence 9001; 4444 for ATK-05. Instructor confirms per manifest.
+
+# -----------------------------------------------------------------------------
+# Flow matrix. Anything not listed is DENIED and LOGGED, IPv4 and IPv6.
+# state: baseline = always on (Phase 2+)   gated = OFF until an approved scenario
+# manifest names this flow ID; turned off again at reset.
+# from/to: zone name, VM name, or "<FW>:self" for the firewall's own address.
+# -----------------------------------------------------------------------------
+flows:
+  - {id: F01, from: EXT, to: DMZ-WEB01, service: web,       state: baseline, why: "Public website"}
+  - {id: F02, from: EXT, to: DMZ-MC01,  service: minecraft, state: baseline, why: "Public game server (ATK-02 target)"}
+  - {id: F03, from: EXT, to: DMZ-DEV01, service: jenkins,   state: baseline, why: "Exposed CI server (ATK-03 target)"}
+  - {id: F04, from: LAN, to: DMZ,       service: web,       state: baseline, why: "Staff use the company website"}
+  - {id: F05, from: LAN, to: DMZ-DEV01, service: jenkins,   state: baseline, why: "Developers use Jenkins"}
+  - {id: F06, from: LAN, to: CORP-DC01, service: ad,        state: baseline, why: "Domain logon, DNS, Kerberos, GPO, time"}
+  - {id: F07, from: LAN, to: CORP-FS01, service: smb,       state: baseline, why: "File shares"}
+  - {id: F08, from: SOC, to: CORP-DC01, service: dns,       state: baseline, why: "SOC hosts resolve internal names"}
+  - {id: F09, from: DMZ, to: SOC-SIEM01, service: wazuh_agent, state: baseline, why: "DMZ agents -> manager (crosses both firewalls)"}
+  - {id: F10, from: SRV, to: SOC-SIEM01, service: wazuh_agent, state: baseline, why: "Server agents -> manager"}
+  - {id: F11, from: LAN, to: SOC-SIEM01, service: wazuh_agent, state: baseline, why: "Workstation agents -> manager"}
+  - {id: F12, from: "FW-EDGE01:self", to: SOC-SIEM01, service: syslog, state: baseline, why: "EDGE firewall logs (source 10.10.99.1 as seen by INT)"}
+  - {id: F13, from: "FW-INT01:self",  to: SOC-SIEM01, service: syslog, state: baseline, why: "INT firewall logs"}
+  - {id: F14, from: SOC, to: SRV, service: investigate, state: baseline, why: "Blue team investigation (DEC-009)"}
+  - {id: F15, from: SOC, to: LAN, service: investigate, state: baseline, why: "Blue team investigation (DEC-009)"}
+  - {id: F16, from: SOC, to: DMZ, service: investigate, state: baseline, why: "Blue team investigation (DEC-009)"}
+  - {id: F17, from: SRV, to: "FW-INT01:self",  service: ntp, state: baseline, why: "DC (PDC emulator) and servers take time from INT"}
+  - {id: F18, from: SOC, to: "FW-INT01:self",  service: ntp, state: baseline, why: "SIEM/Blue time"}
+  - {id: F19, from: LAN, to: "FW-INT01:self",  service: ntp, state: baseline, why: "Pre-AD time for workstations (after join they use the DC)"}
+  - {id: F20, from: DMZ, to: "FW-EDGE01:self", service: ntp, state: baseline, why: "DMZ time"}
+  - {id: F21, from: EXT, to: "FW-EDGE01:self", service: ntp, state: baseline, why: "EXT time"}
+  - {id: F22, from: DMZ, to: "FW-EDGE01:self", service: dns, state: baseline, why: "'Public' DNS (Unbound on EDGE) for DMZ"}
+  - {id: F23, from: EXT, to: "FW-EDGE01:self", service: dns, state: baseline, why: "'Public' DNS (Unbound on EDGE) for the fake Internet"}
+  - {id: F24, from: MGMT-JUMP01, to: "FW-EDGE01:self", service: fw_admin, state: baseline, why: "Firewall admin — the ONLY admin path"}
+  - {id: F25, from: MGMT-JUMP01, to: "FW-INT01:self",  service: fw_admin, state: baseline, why: "Firewall admin — the ONLY admin path"}
+  - {id: F26, from: "FW-EDGE01:self", to: "FW-INT01:self", service: ntp, state: baseline, why: "EDGE takes time from the lab time authority"}
+  - {id: G01, from: DMZ-MC01, to: EXT, service: callback, state: gated, why: "ATK-02: LDAP referral, class/tool download, shell + persistence callbacks to Red Kali"}
+  - {id: G05, from: DMZ-DEV01, to: EXT, service: callback, state: gated, why: "ATK-03 callbacks, only if its manifest needs them"}
+  - {id: G06, from: CORP-LEGACY01, to: LAN, service: callback, state: gated, why: "ATK-05: payload connects back to LAN-RED01 (SRV->LAN is otherwise denied)"}
+  - {id: G02, from: DMZ, to: SRV, service: ad,       state: gated, why: "Optional advanced variant: pivot DMZ -> AD (DEC-003 chose assumed breach)"}
+  - {id: G03, from: LAN, to: EXT, service: web,      state: gated, why: "Optional advanced variant: workstation egress to the fake Internet"}
+  - {id: G04, from: LAN, to: CORP-LEGACY01, service: smb, state: gated, why: "ATK-05: SMB to the legacy server, only during the scenario window"}
+
+# Representative must-DENY probes. The generator adds a probe for every zone
+# pair that has no baseline flow, plus host-management and "real Internet".
+deny_probe_ports: [tcp/22, tcp/80, tcp/443, tcp/445, tcp/3389]
+internet_probes: ["1.1.1.1:tcp/443", "8.8.8.8:tcp/53", "9.9.9.9:tcp/443"]
+host_probe_ports: [tcp/8006, tcp/22, tcp/3128, tcp/85]   # PVE UI, SSH, spiceproxy, pvedaemon
+
+# -----------------------------------------------------------------------------
+# Training scenarios (public summary only — procedures live in the private
+# instructor repository, never here)
+# -----------------------------------------------------------------------------
+scenarios:
+  - {id: ATK-01, target: DMZ-WEB01, owner: E3, tier: core,     needs_flows: [F01],      proof: "Training flag and HTTP evidence"}
+  - {id: ATK-02, target: DMZ-MC01,  owner: E3, tier: core,     needs_flows: [F02, G01], proof: "Approved Log4Shell lab validation and host/app evidence", note: "Ubuntu 20.04.1 + JRE 8u181 + Minecraft 1.8.8 (offline mode). Chain in instructor repo; detection runbooks/06-07"}
+  - {id: ATK-03, target: DMZ-DEV01, owner: E3, tier: core,     needs_flows: [F03, G05],proof: "Designated access-control test and app evidence"}
+  - {id: ATK-04, target: CORP-FS01, owner: E2, tier: core,     needs_flows: [F07],  proof: "Synthetic file access test and account/file audit", note: "Assumed breach: phished user on CORP-PC02 + LAN-RED01"}
+  - {id: ATK-05, target: CORP-LEGACY01, owner: E2, tier: advanced, needs_flows: [G04, G06], proof: "Approved legacy test and compensating control evidence", note: "EternalBlue / MS17-010: target needs an unpatched early build with SMBv1 enabled (DEC-024). Exact build + procedure in private manifest; detection in runbooks/05/07."}
+  - {id: ATK-06, target: CORP-DC01, owner: E2, tier: advanced, needs_flows: [F06], proof: "Designated identity permission test and audit evidence"}
+
+# -----------------------------------------------------------------------------
+# Dates that kill the lab if nobody is watching. Copied to the expiry calendar.
+# -----------------------------------------------------------------------------
+expiries:
+  - {what: "Windows Server 2016 extended support ends — media may disappear", date: 2027-01-12, action: "Download + hash Server 2016 media NOW"}
+  - {what: "Old media for ATK chains: Ubuntu 20.04.1 ISO, JRE + JDK 8u181, Minecraft 1.8.8 server jar, Server 2008 R2 SP1 if DEC-024 picks it", date: 2026-12-05, action: "Download, hash, store in the instructor artifact store this week"}
+  - {what: "Any evaluation-licensed Windows install (Server 180 d / Win 11 Enterprise 90 d) — expired eval shuts down hourly", date: SET-ME, action: "Record install date per VM in systems/<host>.md; calendar = install + eval days - 14"}
+  - {what: "Wazuh 5.0 GA (do NOT upgrade mid-cohort)", date: unknown, action: "Re-evaluate between cohorts only"}

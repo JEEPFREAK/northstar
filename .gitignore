@@ -1,0 +1,18 @@
+# Never commit secrets or bulky artifacts
+*.iso
+*.vmdk
+*.qcow2
+*.vma*
+*.tgz
+config*.xml
+*credentials*
+*.kdbx
+*.pem
+*.key
+*.pfx
+*.p12
+.env
+artifacts/
+# evidence CSVs are fine to commit; incident snapshots are not
+tests/evidence/*.vmstate
+__pycache__/
