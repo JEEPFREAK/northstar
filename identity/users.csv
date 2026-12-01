@@ -1,0 +1,17 @@
+GivenName,Surname,SamAccountName,Department,Title,Workstation
+Elena,Marsh,emarsh,Management,Chief Executive Officer,CORP-PC01
+Darius,Okafor,dokafor,Management,Chief Operating Officer,CORP-PC01
+Priya,Raman,praman,Finance,Finance Director,CORP-PC02
+Tomas,Lindqvist,tlindqvist,Finance,Senior Accountant,CORP-PC02
+Grace,Whitfield,gwhitfield,Finance,Payroll Specialist,CORP-PC02
+Hannah,Becker,hbecker,HumanResources,HR Manager,CORP-PC04
+Samuel,Adeyemi,sadeyemi,HumanResources,Recruiter,CORP-PC04
+Marcus,Delgado,mdelgado,IT,IT Manager,CORP-PC07
+Aiko,Tanaka,atanaka,IT,Systems Administrator,CORP-PC07
+Liam,Gallagher-Ross,lgallagher,IT,Help Desk Technician,CORP-PC06
+Rosa,Fuentes,rfuentes,Operations,Operations Manager,CORP-PC06
+Owen,Pritchard,opritchard,Operations,Logistics Coordinator,CORP-PC06
+Nadia,Haddad,nhaddad,Operations,Facilities Coordinator,CORP-PC06
+Victor,Huang,vhuang,Projects,Project Manager,CORP-PC03
+Isla,McKenzie,imckenzie,Projects,Software Developer,CORP-PC05
+Kwame,Asante,kasante,Projects,Software Developer,CORP-PC08
