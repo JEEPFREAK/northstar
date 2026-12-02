@@ -585,6 +585,71 @@ def gen_buildsheets(r: Reg):
         w(GEN / "buildsheets" / f"{role}.md", "\n".join(out) + "\n")
 
 
+
+def gen_topology(r: Reg):
+    """Mermaid topology (GitHub renders it). Regenerated with everything else."""
+    def nid(name):
+        return name.replace("-", "_")
+    targets = defaultdict(list)
+    for sc in r.d.get("scenarios", []):
+        targets[sc["target"]].append(sc["id"])
+    L = ["flowchart LR"]
+    for nd, ip in r.host["nodes"].items():
+        sets = [k for k, v in r.host["set_node"].items() if v == nd]
+        L.append(f'  subgraph N_{nd}["Node {nd} · {ip} · {" + ".join(sets)}"]')
+        L.append("    direction LR")
+        for z, n in r.nets.items():
+            if z == "TRANSIT":
+                continue
+            members = [v for v in r.vms if v["name"] not in VM_FW and r.node_of(v) == nd
+                       and any(r.zone_of_nic(x) == z for x in v["nics"])]
+            if not members:
+                continue
+            gw = f" · gw {n['gateway']}" if n["gateway"] else " · no gateway"
+            L.append(f'    subgraph Z_{z}["{z} · {n["bridge"]} · {n["cidr"]}{gw}"]')
+            for v in members:
+                ip_ = r.ip_of(v, z) or "?"
+                suffix = "." + ip_.split(".")[-1]
+                if v["nics"][0]["ip"] == "dhcp":
+                    suffix += " DHCP"
+                tag = f"<br/><b>{', '.join(targets[v['name']])}</b>" if v["name"] in targets else ""
+                if v.get("foothold"):
+                    tag += "<br/><b>phished foothold</b>"
+                L.append(f'      {nid(v["name"])}["{v["name"]}<br/>{suffix} · {v["os"].split("(")[0].split(",")[0].strip()}{tag}"]')
+            L.append("    end")
+        for fw in ("FW-EDGE01", "FW-INT01"):
+            if fw in r.by_name and r.node_of(r.by_name[fw]) == nd:
+                L.append(f'    {nid(fw)}{{{{"{fw}<br/>OPNsense"}}}}')
+        L.append("  end")
+    # wiring
+    ent = r.host["set_node"]["enterprise"]
+    if all(fw in r.by_name for fw in ("FW-EDGE01", "FW-INT01")):
+        for z in ("EXT", "DMZ"):
+            L.append(f"  Z_{z} --- FW_EDGE01")
+        L.append(f'  FW_EDGE01 ---|"TRANSIT {r.nets["TRANSIT"]["cidr"]}"| FW_INT01')
+        for z in ("SRV", "LAN", "SOC"):
+            L.append(f"  FW_INT01 --- Z_{z}")
+        L.append('  Z_MGMT -.-|"GUI only"| FW_EDGE01')
+        L.append('  Z_MGMT -.-|"GUI only"| FW_INT01')
+    L += ["  classDef fw fill:#f4a261,stroke:#9c4a12,color:#000",
+          "  classDef red fill:#e76f51,stroke:#7a1f0b,color:#fff",
+          "  classDef blue fill:#457b9d,stroke:#1d3557,color:#fff",
+          "  classDef base fill:#e9f5db,stroke:#4f772d,color:#000",
+          "  class FW_EDGE01,FW_INT01 fw"]
+    reds = [nid(v["name"]) for v in r.vms if v.get("access") == "red"]
+    blues = [nid(v["name"]) for v in r.vms if v.get("access") == "blue" or v["name"] in ("SOC-SIEM01", "PRAC-SIEM01")]
+    bases = [nid(v["name"]) for v in r.vms if v.get("baseline")]
+    for cls, ids in (("red", reds), ("blue", blues), ("base", bases)):
+        if ids:
+            L.append(f"  class {','.join(ids)} {cls}")
+    doc = [f"# Topology\n", f"> {HEADER}\n",
+           "Physical placement, networks, firewalls and every VM. **Red** = attacker boxes, **blue** = SOC/Blue team,",
+           "**green** = comparison baselines (never weakened), **bold ATK-xx** = scenario targets. Dotted = management only.",
+           "PRACTICE has no gateway and no link to anything: it is isolated by having no router at all.",
+           "Allowed traffic between zones: `flow-matrix.md` (everything else is denied and logged).\n",
+           "```mermaid", *L, "```", ""]
+    w(GEN / "network" / "topology.md", "\n".join(doc))
+
 def gen_dhcp(r: Reg):
     buf = io.StringIO()
     cw = csv.writer(buf, lineterminator="\n")
@@ -940,6 +1005,7 @@ def main(argv):
         gen_dhcp(r)
         gen_opnsense(r)
         gen_flow_matrix(r)
+        gen_topology(r)
         t = gen_tests(r)
         gen_tables(r)
         c = gen_docs(r)
