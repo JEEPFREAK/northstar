@@ -38,9 +38,32 @@ run() {
 ns_require_pve() {
   command -v qm >/dev/null 2>&1 || die "run this on the Proxmox node"
   [[ $EUID -eq 0 ]] || die "run as root (sudo)"
-  if [[ "$NS_NODE" != "SET-ME" && "$(hostname)" != "$NS_NODE" ]]; then
-    die "this host is $(hostname); registry says the lab lives on $NS_NODE"
-  fi
+  local n ok=0
+  for n in $NS_NODES; do [[ "$(hostname)" == "$n" ]] && ok=1; done
+  (( ok )) || die "this host is $(hostname); the lab nodes are: $NS_NODES"
+}
+
+# registered node of a VMID
+ns_node() {
+  local kv
+  for kv in $NS_NODE_OF; do
+    if [[ "${kv%%=*}" == "$1" ]]; then echo "${kv#*=}"; return 0; fi
+  done
+  echo "?"
+}
+
+# die unless every given VMID is registered on THIS node (qm only acts locally)
+ns_require_local() {
+  local id bad=""
+  for id in "$@"; do [[ "$(ns_node "$id")" == "$(hostname)" ]] || bad+=" $id($(ns_node "$id"))"; done
+  [[ -z "$bad" ]] || die "these VMs live on another node — run this there:$bad"
+}
+
+# run a command on a node: locally, or over the cluster's root SSH
+ns_on_node() {
+  local node=$1; shift
+  if [[ "$node" == "$(hostname)" ]]; then bash -c "$*"
+  else ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$node" "$*"; fi
 }
 
 ns_name() {
