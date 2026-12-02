@@ -1,0 +1,4 @@
+## DMZ-MC01 only (ATK-02). Replace <UID> with: id -u minecraft. Then: augenrules --load
+## ns_mc_exec also fires when the service starts (java itself): that is baseline noise for Blue to learn.
+-a always,exit -F arch=b64 -S execve -F uid=<UID> -k ns_mc_exec
+-a always,exit -F arch=b64 -S mount -S unshare -F uid!=0 -k ns_userns
