@@ -12,13 +12,14 @@ want() { [[ "$WANT" == "  " || "$WANT" == *" $1 "* ]]; }
 fail() { echo "ERROR: $*" >&2; exit 1; }
 if (( APPLY )); then
   command -v qm >/dev/null || fail 'run this on the Proxmox node'
-  [[ "$(hostname)" == "SET-ME" ]] || fail "this is $(hostname), registry says node SET-ME"
+  case "$(hostname)" in blue|red) ;; *) fail "this is $(hostname), not a lab node (blue red)";; esac
   for b in vmbr10 vmbr20 vmbr30 vmbr40 vmbr50 vmbr60 vmbr70 vmbr99; do ip link show "$b" >/dev/null 2>&1 || fail "bridge $b missing (apply interfaces.northstar first)"; done
   for p in northstar-enterprise northstar-practice; do pveum pool list 2>/dev/null | grep -qw "$p" || fail "pool $p missing (run proxmox/setup-access.sh first)"; done
 fi
 mk() {
-  local id=$1; shift
+  local id=$1 node=$2; shift 2
   want "$id" || return 0
+  if (( APPLY )) && [[ "$(hostname)" != "$node" ]]; then echo "SKIP $id: belongs on node $node (run there)"; return 0; fi
   if (( APPLY )); then
     if qm status "$id" >/dev/null 2>&1; then echo "SKIP $id: already exists"; return 0; fi
     qm create "$id" "$@" && echo "CREATED $id"
@@ -28,7 +29,7 @@ mk() {
 }
 
 # 100 FW-EDGE01 — OPNsense (pin one 26.x release) — owner E1
-mk 100 --name FW-EDGE01 \
+mk 100 blue --name FW-EDGE01 \
    --ostype other \
    --machine q35 \
    --bios seabios \
@@ -50,7 +51,7 @@ mk 100 --name FW-EDGE01 \
    --boot 'order=scsi0;ide2'
 
 # 101 FW-INT01 — OPNsense (same release as EDGE) — owner E1
-mk 101 --name FW-INT01 \
+mk 101 blue --name FW-INT01 \
    --ostype other \
    --machine q35 \
    --bios seabios \
@@ -73,7 +74,7 @@ mk 101 --name FW-INT01 \
    --boot 'order=scsi0;ide2'
 
 # 110 MGMT-JUMP01 — Ubuntu Desktop 24.04 — owner E1
-mk 110 --name MGMT-JUMP01 \
+mk 110 blue --name MGMT-JUMP01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -93,7 +94,7 @@ mk 110 --name MGMT-JUMP01 \
    --boot 'order=scsi0;ide2'
 
 # 200 CORP-DC01 — Windows Server 2022 — owner E2
-mk 200 --name CORP-DC01 \
+mk 200 blue --name CORP-DC01 \
    --ostype win11 \
    --machine q35 \
    --bios ovmf \
@@ -116,7 +117,7 @@ mk 200 --name CORP-DC01 \
    --boot 'order=scsi0;ide2'
 
 # 201 CORP-FS01 — Windows Server 2022 — owner E2
-mk 201 --name CORP-FS01 \
+mk 201 blue --name CORP-FS01 \
    --ostype win11 \
    --machine q35 \
    --bios ovmf \
@@ -139,7 +140,7 @@ mk 201 --name CORP-FS01 \
    --boot 'order=scsi0;ide2'
 
 # 202 CORP-LEGACY01 — Windows Server 2016 (pending DEC-024 — 2008 R2 SP1 is the classic EternalBlue target) — owner E2
-mk 202 --name CORP-LEGACY01 \
+mk 202 blue --name CORP-LEGACY01 \
    --ostype win10 \
    --machine q35 \
    --bios ovmf \
@@ -162,7 +163,7 @@ mk 202 --name CORP-LEGACY01 \
    --boot 'order=scsi0;ide2'
 
 # 210 CORP-PC01 — Windows 11 Pro — owner E2
-mk 210 --name CORP-PC01 \
+mk 210 blue --name CORP-PC01 \
    --ostype win11 \
    --machine q35 \
    --bios ovmf \
@@ -186,7 +187,7 @@ mk 210 --name CORP-PC01 \
    --boot 'order=scsi0;ide2'
 
 # 211 CORP-PC02 — Windows 11 Pro — owner E2
-mk 211 --name CORP-PC02 \
+mk 211 blue --name CORP-PC02 \
    --ostype win11 \
    --machine q35 \
    --bios ovmf \
@@ -210,7 +211,7 @@ mk 211 --name CORP-PC02 \
    --boot 'order=scsi0;ide2'
 
 # 212 CORP-PC03 — Windows 11 Pro — owner E2
-mk 212 --name CORP-PC03 \
+mk 212 blue --name CORP-PC03 \
    --ostype win11 \
    --machine q35 \
    --bios ovmf \
@@ -234,7 +235,7 @@ mk 212 --name CORP-PC03 \
    --boot 'order=scsi0;ide2'
 
 # 213 CORP-PC04 — Windows 10 Pro — owner E2
-mk 213 --name CORP-PC04 \
+mk 213 blue --name CORP-PC04 \
    --ostype win10 \
    --machine q35 \
    --bios ovmf \
@@ -257,7 +258,7 @@ mk 213 --name CORP-PC04 \
    --boot 'order=scsi0;ide2'
 
 # 214 CORP-PC05 — Windows 11 Pro — owner E2
-mk 214 --name CORP-PC05 \
+mk 214 blue --name CORP-PC05 \
    --ostype win11 \
    --machine q35 \
    --bios ovmf \
@@ -281,7 +282,7 @@ mk 214 --name CORP-PC05 \
    --boot 'order=scsi0;ide2'
 
 # 215 CORP-PC06 — Windows 10 Pro — owner E2
-mk 215 --name CORP-PC06 \
+mk 215 blue --name CORP-PC06 \
    --ostype win10 \
    --machine q35 \
    --bios ovmf \
@@ -304,7 +305,7 @@ mk 215 --name CORP-PC06 \
    --boot 'order=scsi0;ide2'
 
 # 300 DMZ-WEB01 — Ubuntu Server 22.04 — owner E3
-mk 300 --name DMZ-WEB01 \
+mk 300 blue --name DMZ-WEB01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -324,7 +325,7 @@ mk 300 --name DMZ-WEB01 \
    --boot 'order=scsi0;ide2'
 
 # 301 DMZ-MC01 — Ubuntu Server 20.04.1, GA kernel held + JRE 8u181 + Minecraft 1.8.8 — owner E3
-mk 301 --name DMZ-MC01 \
+mk 301 blue --name DMZ-MC01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -344,7 +345,7 @@ mk 301 --name DMZ-MC01 \
    --boot 'order=scsi0;ide2'
 
 # 302 DMZ-DEV01 — Ubuntu Server 22.04 — owner E3
-mk 302 --name DMZ-DEV01 \
+mk 302 blue --name DMZ-DEV01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -364,7 +365,7 @@ mk 302 --name DMZ-DEV01 \
    --boot 'order=scsi0;ide2'
 
 # 310 CORP-PC07 — Ubuntu Desktop 22.04 — owner E3
-mk 310 --name CORP-PC07 \
+mk 310 blue --name CORP-PC07 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -384,7 +385,7 @@ mk 310 --name CORP-PC07 \
    --boot 'order=scsi0;ide2'
 
 # 311 CORP-PC08 — Ubuntu Desktop 22.04 — owner E3
-mk 311 --name CORP-PC08 \
+mk 311 blue --name CORP-PC08 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -404,7 +405,7 @@ mk 311 --name CORP-PC08 \
    --boot 'order=scsi0;ide2'
 
 # 320 EXT-NOISE01 — Ubuntu Server 24.04 — owner E3
-mk 320 --name EXT-NOISE01 \
+mk 320 blue --name EXT-NOISE01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -424,7 +425,7 @@ mk 320 --name EXT-NOISE01 \
    --boot 'order=scsi0;ide2'
 
 # 330 PRAC-WEB01 — Ubuntu Server 24.04 (DVWA + Juice Shop) — owner E3
-mk 330 --name PRAC-WEB01 \
+mk 330 red --name PRAC-WEB01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -446,7 +447,7 @@ mk 330 --name PRAC-WEB01 \
 # 331 PRAC-LEGACY01 — Metasploitable2 — owner E3
 #   After create: qm disk import 331 <Metasploitable.vmdk> local-lvm
 #                 qm set 331 --ide0 local-lvm:vm-331-disk-0 ; then set static IP inside the guest
-mk 331 --name PRAC-LEGACY01 \
+mk 331 red --name PRAC-LEGACY01 \
    --ostype l26 \
    --machine pc \
    --bios seabios \
@@ -462,7 +463,7 @@ mk 331 --name PRAC-LEGACY01 \
    --boot 'order=ide0'
 
 # 400 SOC-SIEM01 — Ubuntu Server 24.04 (Wazuh 4.14.x all-in-one) — owner E4
-mk 400 --name SOC-SIEM01 \
+mk 400 blue --name SOC-SIEM01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -482,7 +483,7 @@ mk 400 --name SOC-SIEM01 \
    --boot 'order=scsi0;ide2'
 
 # 401 SOC-BLUE01 — Ubuntu Desktop 24.04 — owner E4
-mk 401 --name SOC-BLUE01 \
+mk 401 blue --name SOC-BLUE01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -502,7 +503,7 @@ mk 401 --name SOC-BLUE01 \
    --boot 'order=scsi0;ide2'
 
 # 402 SOC-BLUE02 — Ubuntu Desktop 24.04 — owner E4
-mk 402 --name SOC-BLUE02 \
+mk 402 blue --name SOC-BLUE02 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -522,7 +523,7 @@ mk 402 --name SOC-BLUE02 \
    --boot 'order=scsi0;ide2'
 
 # 410 EXT-RED01 — Kali Linux (pin release) — owner E4
-mk 410 --name EXT-RED01 \
+mk 410 blue --name EXT-RED01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -542,7 +543,7 @@ mk 410 --name EXT-RED01 \
    --boot 'order=scsi0;ide2'
 
 # 411 EXT-RED02 — Kali Linux (pin release) — owner E4
-mk 411 --name EXT-RED02 \
+mk 411 blue --name EXT-RED02 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -562,7 +563,7 @@ mk 411 --name EXT-RED02 \
    --boot 'order=scsi0;ide2'
 
 # 412 LAN-RED01 — Kali Linux (pin release) — owner E4
-mk 412 --name LAN-RED01 \
+mk 412 blue --name LAN-RED01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -582,7 +583,7 @@ mk 412 --name LAN-RED01 \
    --boot 'order=scsi0;ide2'
 
 # 420 PRAC-RED01 — Kali Linux (pin release) — owner E4
-mk 420 --name PRAC-RED01 \
+mk 420 red --name PRAC-RED01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -602,7 +603,7 @@ mk 420 --name PRAC-RED01 \
    --boot 'order=scsi0;ide2'
 
 # 421 PRAC-RED02 — Kali Linux (pin release) — owner E4
-mk 421 --name PRAC-RED02 \
+mk 421 red --name PRAC-RED02 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -622,7 +623,7 @@ mk 421 --name PRAC-RED02 \
    --boot 'order=scsi0;ide2'
 
 # 430 PRAC-SIEM01 — Ubuntu Server 24.04 (Wazuh 4.14.x all-in-one) — owner E4
-mk 430 --name PRAC-SIEM01 \
+mk 430 red --name PRAC-SIEM01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -642,7 +643,7 @@ mk 430 --name PRAC-SIEM01 \
    --boot 'order=scsi0;ide2'
 
 # 431 PRAC-BLUE01 — Ubuntu Desktop 24.04 — owner E4
-mk 431 --name PRAC-BLUE01 \
+mk 431 red --name PRAC-BLUE01 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \
@@ -662,7 +663,7 @@ mk 431 --name PRAC-BLUE01 \
    --boot 'order=scsi0;ide2'
 
 # 432 PRAC-BLUE02 — Ubuntu Desktop 24.04 — owner E4
-mk 432 --name PRAC-BLUE02 \
+mk 432 red --name PRAC-BLUE02 \
    --ostype l26 \
    --machine q35 \
    --bios seabios \

@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 300 / SET-ME |
+| VMID / node | 300 / blue |
 | OS (planned) | Ubuntu Server 22.04 |
 | Template | ubuntu2204srv |
 | vCPU / RAM / disk | 2 / 2 GB / 30 GB |

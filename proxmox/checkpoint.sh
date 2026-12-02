@@ -34,6 +34,7 @@ snap="${cp}_$(date -u +%Y%m%d)"
 # shellcheck disable=SC2046
 read -r -a ids <<<"$(ns_ids "$set_arg")"
 (( ${#ids[@]} > 0 )) || die "set '$set_arg' resolved to no VMs"
+if (( APPLY )); then ns_require_local "${ids[@]}"; fi
 mapfile -t down < <(ns_sort_boot desc "${ids[@]}")
 mapfile -t up   < <(ns_sort_boot asc  "${ids[@]}")
 t0=$(date +%s)

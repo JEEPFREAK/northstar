@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 201 / SET-ME |
+| VMID / node | 201 / blue |
 | OS (planned) | Windows Server 2022 |
 | Template | server2022 |
 | vCPU / RAM / disk | 2 / 4 GB / 100 GB |

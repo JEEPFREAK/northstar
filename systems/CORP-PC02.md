@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 211 / SET-ME |
+| VMID / node | 211 / blue |
 | OS (planned) | Windows 11 Pro |
 | Template | win11 |
 | vCPU / RAM / disk | 2 / 4 GB / 80 GB |

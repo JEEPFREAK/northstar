@@ -54,6 +54,9 @@ class Reg:
         self.warnings: list[str] = []
 
     # -- helpers
+    def node_of(self, vm):
+        return vm.get("node") or self.host["set_node"][vm["set"]]
+
     def mac(self, vm, idx):
         vid = vm["id"]
         return f'{self.lab["mac_prefix"]}:{(vid >> 8) & 0xFF:02X}:{vid & 0xFF:02X}:{idx:02X}'
@@ -220,6 +223,25 @@ def check(r: Reg) -> bool:
         if nm not in VM_FW and len(vm.get("nics", [])) > 1:
             W(f"{nm}: multi-homed non-firewall VM — is that intended?")
 
+    nodes = r.host.get("nodes") or {}
+    if not nodes:
+        E("host.nodes must list at least one node")
+    for st, nd in (r.host.get("set_node") or {}).items():
+        if nd not in nodes:
+            E(f"host.set_node.{st} = {nd} is not in host.nodes")
+    bridge_nodes = defaultdict(set)
+    for vm in r.vms:
+        if r.node_of(vm) not in nodes:
+            E(f"{vm['name']}: node {r.node_of(vm)} is not in host.nodes")
+        for nic in vm.get("nics", []):
+            bridge_nodes[nic["bridge"]].add(r.node_of(vm))
+    if r.host.get("lab_network", "local-bridges") == "local-bridges":
+        for br, ns_ in sorted(bridge_nodes.items()):
+            if len(ns_) > 1:
+                E(f"bridge {br} is used by VMs on several nodes {sorted(ns_)}: local lab bridges have no uplink and cannot span nodes")
+    elif r.host.get("lab_network") != "sdn-vxlan":
+        E("host.lab_network must be sdn-vxlan or local-bridges")
+
     corp = [v for v in r.vms if v.get("wazuh") == "corp"]
     win = [v for v in corp if v["template"] in WIN_TEMPLATES]
     lin = [v for v in corp if v["template"] not in WIN_TEMPLATES]
@@ -332,7 +354,7 @@ def gen_interfaces(r: Reg):
     def stanza(name, comment):
         return (f"auto {name}\niface {name} inet manual\n\tbridge-ports none\n\tbridge-stp off\n\tbridge-fd 0\n"
                 f"\tpost-up sysctl -q -w net.ipv6.conf.{name}.disable_ipv6=1\n#{comment}\n\n")
-    out = [f"# {HEADER}\n# Append to /etc/network/interfaces on the Proxmox node, then: ifreload -a\n"
+    out = [f"# {HEADER}\n# ONLY for host.lab_network = local-bridges. With sdn-vxlan use generated/proxmox/sdn-plan.md instead.\n# Append to /etc/network/interfaces on the Proxmox node, then: ifreload -a\n"
            "# No bridge-ports (no physical uplink), no address, IPv6 disabled so the HOST\n"
            "# has no link-local address that lab VMs could reach. Verify: proxmox/host-isolation-check.sh\n\n"]
     for z, n in r.nets.items():
@@ -354,8 +376,11 @@ def gen_sets(r: Reg):
     lines = [f"# {HEADER}", "# Sourced by scripts in proxmox/. Plain shell, no YAML needed on the host."]
     def q(k, v):
         lines.append(f'{k}="{v}"')
-    q("NS_NODE", r.host["node"])
-    q("NS_MGMT_IP", r.host["mgmt_ip"])
+    q("NS_CLUSTER", r.host.get("cluster", ""))
+    q("NS_NODES", " ".join(r.host["nodes"]))
+    q("NS_MGMT_IPS", " ".join(r.host["nodes"].values()))
+    q("NS_NODE_OF", " ".join(f'{v["id"]}={r.node_of(v)}' for v in r.vms))
+    q("NS_LAB_NETWORK", r.host.get("lab_network", "local-bridges"))
     q("NS_VM_STORAGE", r.host["vm_storage"])
     q("NS_BACKUP_STORAGE", r.host["backup_storage"])
     q("NS_RESTORE_BRIDGE_OFFSET", r.host["restore_bridge_offset"])
@@ -394,13 +419,14 @@ def gen_create(r: Reg):
         "fail() { echo \"ERROR: $*\" >&2; exit 1; }",
         "if (( APPLY )); then",
         "  command -v qm >/dev/null || fail 'run this on the Proxmox node'",
-        f'  [[ "$(hostname)" == "{r.host["node"]}" ]] || fail "this is $(hostname), registry says node {r.host["node"]}"',
+        f'  case "$(hostname)" in {"|".join(r.host["nodes"])}) ;; *) fail "this is $(hostname), not a lab node ({" ".join(r.host["nodes"])})";; esac',
         f'  for b in {" ".join(n["bridge"] for n in r.nets.values())}; do ip link show "$b" >/dev/null 2>&1 || fail "bridge $b missing (apply interfaces.northstar first)"; done',
         "  for p in northstar-enterprise northstar-practice; do pveum pool list 2>/dev/null | grep -qw \"$p\" || fail \"pool $p missing (run proxmox/setup-access.sh first)\"; done",
         "fi",
         "mk() {",
-        '  local id=$1; shift',
+        '  local id=$1 node=$2; shift 2',
         '  want "$id" || return 0',
+        '  if (( APPLY )) && [[ "$(hostname)" != "$node" ]]; then echo "SKIP $id: belongs on node $node (run there)"; return 0; fi',
         '  if (( APPLY )); then',
         '    if qm status "$id" >/dev/null 2>&1; then echo "SKIP $id: already exists"; return 0; fi',
         '    qm create "$id" "$@" && echo "CREATED $id"',
@@ -448,7 +474,7 @@ def gen_create(r: Reg):
         if t.get("import"):
             L.append(f"#   After create: qm disk import {vm['id']} <Metasploitable.vmdk> {st}")
             L.append(f"#                 qm set {vm['id']} --ide0 {st}:vm-{vm['id']}-disk-0 ; then set static IP inside the guest")
-        L.append(f"mk {vm['id']} " + " \\\n   ".join(a))
+        L.append(f"mk {vm['id']} {r.node_of(vm)} " + " \\\n   ".join(a))
         L.append("")
     w(GEN / "proxmox" / "create-vms.sh", "\n".join(L) + "\n", 0o755)
 
@@ -512,7 +538,7 @@ def gen_buildsheets(r: Reg):
             bus = t["disk_bus"]
             win = v["template"] in WIN_TEMPLATES
             rows = [
-                ("General", "Node", r.host["node"]), ("General", "VM ID", v["id"]), ("General", "Name", v["name"]),
+                ("General", "Node", f"**{r.node_of(v)}**" + (" (suggested; VXLAN lets it run on either node)" if r.host.get("lab_network") == "sdn-vxlan" else "")), ("General", "VM ID", v["id"]), ("General", "Name", v["name"]),
                 ("General", "Resource Pool", f"northstar-{v['set']}"),
                 ("OS", "ISO image", "none — disk is imported (see note)" if t.get("import") else f"{iso}: {t.get('iso')}"),
                 ("OS", "Guest OS type / version", OSTYPE_GUI.get(t["ostype"], t["ostype"])),
@@ -562,6 +588,106 @@ def gen_buildsheets(r: Reg):
                        (" Firewall: follow `generated/network/opnsense-plan.md`." if v["name"] in VM_FW else ""))
         w(GEN / "buildsheets" / f"{role}.md", "\n".join(out) + "\n")
 
+
+
+def gen_topology(r: Reg):
+    """Mermaid topology (GitHub renders it). Regenerated with everything else."""
+    def nid(name):
+        return name.replace("-", "_")
+    targets = defaultdict(list)
+    for sc in r.d.get("scenarios", []):
+        targets[sc["target"]].append(sc["id"])
+    L = ["flowchart LR"]
+    for nd, ip in r.host["nodes"].items():
+        sets = [k for k, v in r.host["set_node"].items() if v == nd]
+        L.append(f'  subgraph N_{nd}["Node {nd} · {ip} · {" + ".join(sets)}"]')
+        L.append("    direction LR")
+        for z, n in r.nets.items():
+            if z == "TRANSIT":
+                continue
+            members = [v for v in r.vms if v["name"] not in VM_FW and r.node_of(v) == nd
+                       and any(r.zone_of_nic(x) == z for x in v["nics"])]
+            if not members:
+                continue
+            gw = f" · gw {n['gateway']}" if n["gateway"] else " · no gateway"
+            L.append(f'    subgraph Z_{z}["{z} · {n["bridge"]} · {n["cidr"]}{gw}"]')
+            for v in members:
+                ip_ = r.ip_of(v, z) or "?"
+                suffix = "." + ip_.split(".")[-1]
+                if v["nics"][0]["ip"] == "dhcp":
+                    suffix += " DHCP"
+                tag = f"<br/><b>{', '.join(targets[v['name']])}</b>" if v["name"] in targets else ""
+                if v.get("foothold"):
+                    tag += "<br/><b>phished foothold</b>"
+                L.append(f'      {nid(v["name"])}["{v["name"]}<br/>{suffix} · {v["os"].split("(")[0].split(",")[0].strip()}{tag}"]')
+            L.append("    end")
+        for fw in ("FW-EDGE01", "FW-INT01"):
+            if fw in r.by_name and r.node_of(r.by_name[fw]) == nd:
+                L.append(f'    {nid(fw)}{{{{"{fw}<br/>OPNsense"}}}}')
+        L.append("  end")
+    # wiring
+    ent = r.host["set_node"]["enterprise"]
+    if all(fw in r.by_name for fw in ("FW-EDGE01", "FW-INT01")):
+        for z in ("EXT", "DMZ"):
+            L.append(f"  Z_{z} --- FW_EDGE01")
+        L.append(f'  FW_EDGE01 ---|"TRANSIT {r.nets["TRANSIT"]["cidr"]}"| FW_INT01')
+        for z in ("SRV", "LAN", "SOC"):
+            L.append(f"  FW_INT01 --- Z_{z}")
+        L.append('  Z_MGMT -.-|"GUI only"| FW_EDGE01')
+        L.append('  Z_MGMT -.-|"GUI only"| FW_INT01')
+    L += ["  classDef fw fill:#f4a261,stroke:#9c4a12,color:#000",
+          "  classDef red fill:#e76f51,stroke:#7a1f0b,color:#fff",
+          "  classDef blue fill:#457b9d,stroke:#1d3557,color:#fff",
+          "  classDef base fill:#e9f5db,stroke:#4f772d,color:#000",
+          "  class FW_EDGE01,FW_INT01 fw"]
+    reds = [nid(v["name"]) for v in r.vms if v.get("access") == "red"]
+    blues = [nid(v["name"]) for v in r.vms if v.get("access") == "blue" or v["name"] in ("SOC-SIEM01", "PRAC-SIEM01")]
+    bases = [nid(v["name"]) for v in r.vms if v.get("baseline")]
+    for cls, ids in (("red", reds), ("blue", blues), ("base", bases)):
+        if ids:
+            L.append(f"  class {','.join(ids)} {cls}")
+    doc = [f"# Topology\n", f"> {HEADER}\n",
+           "Physical placement, networks, firewalls and every VM. **Red** = attacker boxes, **blue** = SOC/Blue team,",
+           "**green** = comparison baselines (never weakened), **bold ATK-xx** = scenario targets. Dotted = management only.",
+           "PRACTICE has no gateway and no link to anything: it is isolated by having no router at all.",
+           "Allowed traffic between zones: `flow-matrix.md` (everything else is denied and logged).\n",
+           "```mermaid", *L, "```", ""]
+    w(GEN / "network" / "topology.md", "\n".join(doc))
+
+
+def gen_sdn(r: Reg):
+    if r.host.get("lab_network") != "sdn-vxlan":
+        return
+    peers = ",".join(r.host["nodes"].values())
+    out = [f"# SDN VXLAN plan\n", f"> {HEADER}\n",
+           "Lab networks are Proxmox SDN VNets in one VXLAN zone spanning both nodes (DEC-028). Build in",
+           "Datacenter → SDN, then **Apply**. VNet IDs must match the `bridge:` names in the registry: every build sheet,",
+           "DHCP reservation and check uses them. If you already used other names, tell E0: the registry changes (one",
+           "line per network), not the VMs.\n",
+           "## Zone\n", "| Field | Value |", "|---|---|",
+           "| Type | VXLAN |", "| ID | `nslab` |", f"| Peers | `{peers}` |",
+           "| MTU | **1450** if the cluster network is 1500 (VXLAN adds 50 bytes). If the physical network allows ≥ 1550, set 1500 instead and guests need no change |",
+           "| Nodes | all |\n",
+           "## VNets (no subnets, no gateway: the OPNsense VMs route, Proxmox must not)\n",
+           "| VNet ID | Alias | Tag (VNI) | Zone purpose |", "|---|---|---|---|"]
+    for z, n in r.nets.items():
+        num = int(n["bridge"].replace("vmbr", "") or 0)
+        out.append(f"| `{n['bridge']}` | {z} | {10000 + num} | {n['purpose']} |")
+    out += ["\n## MTU: the one VXLAN gotcha",
+            "With zone MTU 1450, a guest still using 1500 drops large packets: logons, SMB copies and HTTPS stall",
+            "while ping works. Pick one fix and record it in DECISIONS.md:",
+            "1. **Underlay ≥ 1550 bytes** → zone MTU 1500 → nothing to change in guests (best, needs the physical switch/NICs).",
+            "2. **Zone 1450** → VirtIO NICs: set `mtu=1` on each NIC (Hardware → Network Device → MTU = 1, i.e. inherit from the VNet).",
+            "   Intel E1000 NICs (Metasploitable2, a 2008 R2 legacy server) can't do that: set 1450 inside the guest.",
+            "   OPNsense: set MTU 1450 on every interface.",
+            "\nTest from any Linux VM to its gateway: `ping -M do -s 1422 <gw>` must succeed at zone MTU 1450",
+            "(or `-s 1472` at 1500), and one size larger must fail cleanly, not time out.\n",
+            "## Rules that still apply",
+            "- No VNet gets a subnet/gateway in SDN (that would make the *host* a router into the lab).",
+            "- Set `LISTEN_IP` for pveproxy on each node (runbooks/03): SDN bridges get IPv6 link-local addresses,",
+            "  and binding the UI to the management IP is what keeps the lab off the Proxmox UI.",
+            "- Every VM keeps its registry MAC address."]
+    w(GEN / "proxmox" / "sdn-plan.md", "\n".join(out) + "\n")
 
 def gen_dhcp(r: Reg):
     buf = io.StringIO()
@@ -705,8 +831,9 @@ def gen_tests(r: Reg):
         for probe in r.d["internet_probes"]:
             ip, pp = probe.split(":")
             add(src, "REAL-INTERNET", ip, "tcp", pp.split("/")[1], "DENY", "no-internet")
-        for pp in r.d["host_probe_ports"]:
-            add(src, "PROXMOX-HOST", r.host["mgmt_ip"], "tcp", pp.split("/")[1], "DENY", "no-host-mgmt")
+        for nd, ip in r.host["nodes"].items():
+            for pp in r.d["host_probe_ports"]:
+                add(src, f"PROXMOX-{nd.upper()}", ip, "tcp", pp.split("/")[1], "DENY", "no-host-mgmt")
 
     buf = io.StringIO()
     cw = csv.writer(buf, lineterminator="\n")
@@ -835,7 +962,7 @@ def gen_docs(r: Reg):
             except KeyError:
                 pass
         b = [f"| | |\n|---|---|",
-             f"| VMID / node | {vm['id']} / {r.host['node']} |",
+             f"| VMID / node | {vm['id']} / {r.node_of(vm)} |",
              f"| OS (planned) | {vm['os']} |",
              f"| Template | {vm['template']} |",
              f"| vCPU / RAM / disk | {vm['cpu']} / {vm['ram']} GB / {vm['disk']} GB |",
@@ -888,6 +1015,9 @@ def summary(r: Reg):
     print(f"VMs {n[0]} | vCPU {n[1]} | RAM {n[2]} GB | disk {n[3]} GB   (without review-added VMs: {o[0]} | {o[1]} | {o[2]} | {o[3]})")
     print(f"enterprise {sum(v['set']=='enterprise' for v in r.vms)} | practice {sum(v['set']=='practice' for v in r.vms)} | corporate agents {len(corp)}")
     print(f"flows: {sum(f['state']=='baseline' for f in r.flows)} baseline, {sum(f['state']=='gated' for f in r.flows)} gated")
+    for nd in r.host.get("nodes", {}):
+        on = [v for v in r.vms if r.node_of(v) == nd]
+        print(f"node {nd}: {len(on)} VMs | vCPU {sum(v['cpu'] for v in on)} | RAM {sum(v['ram'] for v in on)} GB | disk {sum(v['disk'] for v in on)} GB")
 
 
 def main(argv):
@@ -907,6 +1037,7 @@ def main(argv):
             print("Refusing to generate from an invalid registry.")
             return 1
         gen_interfaces(r)
+        gen_sdn(r)
         gen_sets(r)
         gen_create(r)
         gen_clone(r)
@@ -914,6 +1045,7 @@ def main(argv):
         gen_dhcp(r)
         gen_opnsense(r)
         gen_flow_matrix(r)
+        gen_topology(r)
         t = gen_tests(r)
         gen_tables(r)
         c = gen_docs(r)

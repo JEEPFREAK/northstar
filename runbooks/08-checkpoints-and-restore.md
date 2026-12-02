@@ -16,6 +16,17 @@ been tested.
 Datastore on separate disks (DEC-006); scheduled **verify** job weekly; prune policy that never removes the latest CP02/CP03
 (protect those backups in the PBS UI); monthly off-host sync. Encryption key in vault + break-glass kit.
 
+## Interim, until PBS is attached (DEC-006)
+
+1. Check space first: `df -h /var/lib/vz` on both nodes. Compressed backups of the enterprise set may be several hundred GB.
+   The `local` storage often sits on a small root volume.
+2. If there's room: `vzdump <ids> --storage local --mode stop --compress zstd` on the VMs' node, then copy the files to the
+   **other** node: `scp /var/lib/vz/dump/vzdump-qemu-<id>-* root@<other-node>:/var/lib/vz/dump/`. Enterprise backups go to
+   `red`, practice backups to `blue`. Record the filenames and SHA-256 in the systems docs.
+3. If there's no room: CP01 is **snapshot-only** and the Phase 1 gate records it as an exception that blocks CP02 until PBS is attached.
+
+`checkpoint.sh` and `restore-set.sh` act on the node you run them on: run enterprise sets on `blue`, practice on `red`.
+
 ## Isolated restore test (Phase 3 and monthly)
 
 Prerequisite once: append `generated/proxmox/restore-bridges.northstar` to `/etc/network/interfaces`, `ifreload -a`.

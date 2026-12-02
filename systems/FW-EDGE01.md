@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 100 / SET-ME |
+| VMID / node | 100 / blue |
 | OS (planned) | OPNsense (pin one 26.x release) |
 | Template | opnsense |
 | vCPU / RAM / disk | 2 / 2 GB / 20 GB |

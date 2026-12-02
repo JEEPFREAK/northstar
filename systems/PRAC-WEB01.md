@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 330 / SET-ME |
+| VMID / node | 330 / red |
 | OS (planned) | Ubuntu Server 24.04 (DVWA + Juice Shop) |
 | Template | ubuntu2404srv |
 | vCPU / RAM / disk | 2 / 2 GB / 30 GB |

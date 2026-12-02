@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 412 / SET-ME |
+| VMID / node | 412 / blue |
 | OS (planned) | Kali Linux (pin release) |
 | Template | kali |
 | vCPU / RAM / disk | 4 / 4 GB / 60 GB |

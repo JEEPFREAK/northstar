@@ -4,6 +4,8 @@ An isolated enterprise-in-a-box on Proxmox for a cybersecurity internship: two O
 domain, a DMZ with deliberately weak applications, a Wazuh SOC, and a separate practice lane.
 Run by four student engineers and an overseer; used by two Red and two Blue interns per cohort.
 
+**Topology diagram:** [`generated/network/topology.md`](generated/network/topology.md) (regenerated from the registry).
+
 **If you are new — or you have just inherited this project — read in this order:**
 
 0. `REVIEW-2026-11-30.md` — why this repo looks the way it does.

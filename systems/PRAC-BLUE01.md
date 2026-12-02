@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 431 / SET-ME |
+| VMID / node | 431 / red |
 | OS (planned) | Ubuntu Desktop 24.04 |
 | Template | ubuntu2404desk |
 | vCPU / RAM / disk | 2 / 4 GB / 40 GB |

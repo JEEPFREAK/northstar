@@ -25,6 +25,7 @@ ns_require_pve
 [[ "$NS_BACKUP_STORAGE" != SET-ME ]] || die "backup_storage is SET-ME in the registry"
 read -r -a ids <<<"$(ns_ids "$set_arg")"
 (( ${#ids[@]} > 0 )) || die "set '$set_arg' resolved to no VMs"
+if (( APPLY )); then ns_require_local "${ids[@]}"; fi
 off=$NS_RESTORE_VMID_OFFSET
 boff=$NS_RESTORE_BRIDGE_OFFSET
 
