@@ -26,9 +26,12 @@ proxmox/                  ← host scripts: isolation check, e-stop, isolate VM,
 tests/                    ← in-VM flow tests (bash + PowerShell); evidence/ holds results
 identity/                 ← AD users/groups/GPO and file-share scripts
 runbooks/                 ← how to do each job, step by step
-policy/                   ← rules of engagement, scenario manifest template
+policy/                   ← rules of engagement, scenario manifest template, vault Doc template
 tracker/                  ← task tracker (importable into Notion)
-assignments/              ← who builds what, when (current: phase1/)
+assignments/              ← who builds what, when (phase1/, phase2/)
+telemetry/                ← Wazuh agent installers, group configs, custom rules, audit rules, Sysmon installer
+apps/                     ← Minecraft service, Noisemaker, placeholder company website
+instructor/               ← scenario manifests, handouts, flags plan. Engineers may read; interns never get access
 ```
 
 Change anything about the lab → edit the registry → `python3 tools/ns.py generate` → commit registry +

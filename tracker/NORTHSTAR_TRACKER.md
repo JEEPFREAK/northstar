@@ -66,7 +66,7 @@ Source of truth is the git repo; this file imports into Notion as a view. Tick a
 - [ ] Review build records, evidence, CP01; sign Phase 1 gate
 - [ ] Schedule Phase 2 as a **3–5 day work block** (DEC-014) [NEW]; require scenario manifests (template in policy/) before it starts
 
-## Phase 2 (strict order — runbooks/01)
+## Phase 2 (strict order — runbooks/01; day-by-day plan: `assignments/phase2/`, checks: runbooks/13)
 
 - [ ] E1 baseline flows from the plan; gated G01–G04 created **disabled**
 - [ ] E2 DC promotion (DEC-001 name), DNS, w32tm from FW-INT01; DHCP DNS option → 10.10.30.10
