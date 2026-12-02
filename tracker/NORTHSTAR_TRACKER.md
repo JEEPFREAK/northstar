@@ -24,7 +24,7 @@ Source of truth is the git repo; this file imports into Notion as a view. Tick a
 - [ ] DEC-027 build Red-side tooling outside the lab (LDAP-referrer jar, privesc build on Ubuntu 20.04, compiled class) → instructor ISO [NEW 1 Dec]
 - [ ] Move the "561 ENV SETUP" notes + EternalBlue notes into `northstar-instructor/reference/`; fill ATK-02/ATK-05 manifests [NEW 1 Dec]
 - [ ] Still open: DEC-010 repo/org ownership · DEC-012 offline method · DEC-013 DVWA vs custom ATK-01 target
-- [ ] Stand up the two vault Google Docs from `northstar-instructor/vault-doc-TEMPLATE.md` in an institution Shared Drive (DEC-011 guardrails) [NEW]
+- [ ] Stand up the two vault Google Docs from `policy/vault-doc-TEMPLATE.md` in an institution Shared Drive (DEC-011 guardrails) [NEW]
 - [ ] Fill `host.node` / `host.mgmt_ip` / `host.backup_storage` and the ISO filenames in the registry; rerun `ns.py check` [NEW]
 - [ ] Create the `northstar-range` and `northstar-instructor` repos under the institution's organisation [NEW]
 
