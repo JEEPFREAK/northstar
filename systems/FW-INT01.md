@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 101 / SET-ME |
+| VMID / node | 101 / blue |
 | OS (planned) | OPNsense (same release as EDGE) |
 | Template | opnsense |
 | vCPU / RAM / disk | 2 / 2 GB / 20 GB |

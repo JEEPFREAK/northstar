@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 331 / SET-ME |
+| VMID / node | 331 / red |
 | OS (planned) | Metasploitable2 |
 | Template | imported |
 | vCPU / RAM / disk | 1 / 1 GB / 10 GB |

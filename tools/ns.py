@@ -54,6 +54,9 @@ class Reg:
         self.warnings: list[str] = []
 
     # -- helpers
+    def node_of(self, vm):
+        return vm.get("node") or self.host["set_node"][vm["set"]]
+
     def mac(self, vm, idx):
         vid = vm["id"]
         return f'{self.lab["mac_prefix"]}:{(vid >> 8) & 0xFF:02X}:{vid & 0xFF:02X}:{idx:02X}'
@@ -220,6 +223,22 @@ def check(r: Reg) -> bool:
         if nm not in VM_FW and len(vm.get("nics", [])) > 1:
             W(f"{nm}: multi-homed non-firewall VM — is that intended?")
 
+    nodes = r.host.get("nodes") or {}
+    if not nodes:
+        E("host.nodes must list at least one node")
+    for st, nd in (r.host.get("set_node") or {}).items():
+        if nd not in nodes:
+            E(f"host.set_node.{st} = {nd} is not in host.nodes")
+    bridge_nodes = defaultdict(set)
+    for vm in r.vms:
+        if r.node_of(vm) not in nodes:
+            E(f"{vm['name']}: node {r.node_of(vm)} is not in host.nodes")
+        for nic in vm.get("nics", []):
+            bridge_nodes[nic["bridge"]].add(r.node_of(vm))
+    for br, ns_ in sorted(bridge_nodes.items()):
+        if len(ns_) > 1:
+            E(f"bridge {br} is used by VMs on several nodes {sorted(ns_)}: lab bridges have no uplink and cannot span nodes")
+
     corp = [v for v in r.vms if v.get("wazuh") == "corp"]
     win = [v for v in corp if v["template"] in WIN_TEMPLATES]
     lin = [v for v in corp if v["template"] not in WIN_TEMPLATES]
@@ -354,8 +373,10 @@ def gen_sets(r: Reg):
     lines = [f"# {HEADER}", "# Sourced by scripts in proxmox/. Plain shell, no YAML needed on the host."]
     def q(k, v):
         lines.append(f'{k}="{v}"')
-    q("NS_NODE", r.host["node"])
-    q("NS_MGMT_IP", r.host["mgmt_ip"])
+    q("NS_CLUSTER", r.host.get("cluster", ""))
+    q("NS_NODES", " ".join(r.host["nodes"]))
+    q("NS_MGMT_IPS", " ".join(r.host["nodes"].values()))
+    q("NS_NODE_OF", " ".join(f'{v["id"]}={r.node_of(v)}' for v in r.vms))
     q("NS_VM_STORAGE", r.host["vm_storage"])
     q("NS_BACKUP_STORAGE", r.host["backup_storage"])
     q("NS_RESTORE_BRIDGE_OFFSET", r.host["restore_bridge_offset"])
@@ -394,13 +415,14 @@ def gen_create(r: Reg):
         "fail() { echo \"ERROR: $*\" >&2; exit 1; }",
         "if (( APPLY )); then",
         "  command -v qm >/dev/null || fail 'run this on the Proxmox node'",
-        f'  [[ "$(hostname)" == "{r.host["node"]}" ]] || fail "this is $(hostname), registry says node {r.host["node"]}"',
+        f'  case "$(hostname)" in {"|".join(r.host["nodes"])}) ;; *) fail "this is $(hostname), not a lab node ({" ".join(r.host["nodes"])})";; esac',
         f'  for b in {" ".join(n["bridge"] for n in r.nets.values())}; do ip link show "$b" >/dev/null 2>&1 || fail "bridge $b missing (apply interfaces.northstar first)"; done',
         "  for p in northstar-enterprise northstar-practice; do pveum pool list 2>/dev/null | grep -qw \"$p\" || fail \"pool $p missing (run proxmox/setup-access.sh first)\"; done",
         "fi",
         "mk() {",
-        '  local id=$1; shift',
+        '  local id=$1 node=$2; shift 2',
         '  want "$id" || return 0',
+        '  if (( APPLY )) && [[ "$(hostname)" != "$node" ]]; then echo "SKIP $id: belongs on node $node (run there)"; return 0; fi',
         '  if (( APPLY )); then',
         '    if qm status "$id" >/dev/null 2>&1; then echo "SKIP $id: already exists"; return 0; fi',
         '    qm create "$id" "$@" && echo "CREATED $id"',
@@ -448,7 +470,7 @@ def gen_create(r: Reg):
         if t.get("import"):
             L.append(f"#   After create: qm disk import {vm['id']} <Metasploitable.vmdk> {st}")
             L.append(f"#                 qm set {vm['id']} --ide0 {st}:vm-{vm['id']}-disk-0 ; then set static IP inside the guest")
-        L.append(f"mk {vm['id']} " + " \\\n   ".join(a))
+        L.append(f"mk {vm['id']} {r.node_of(vm)} " + " \\\n   ".join(a))
         L.append("")
     w(GEN / "proxmox" / "create-vms.sh", "\n".join(L) + "\n", 0o755)
 
@@ -512,7 +534,7 @@ def gen_buildsheets(r: Reg):
             bus = t["disk_bus"]
             win = v["template"] in WIN_TEMPLATES
             rows = [
-                ("General", "Node", r.host["node"]), ("General", "VM ID", v["id"]), ("General", "Name", v["name"]),
+                ("General", "Node", f"**{r.node_of(v)}**"), ("General", "VM ID", v["id"]), ("General", "Name", v["name"]),
                 ("General", "Resource Pool", f"northstar-{v['set']}"),
                 ("OS", "ISO image", "none — disk is imported (see note)" if t.get("import") else f"{iso}: {t.get('iso')}"),
                 ("OS", "Guest OS type / version", OSTYPE_GUI.get(t["ostype"], t["ostype"])),
@@ -705,8 +727,9 @@ def gen_tests(r: Reg):
         for probe in r.d["internet_probes"]:
             ip, pp = probe.split(":")
             add(src, "REAL-INTERNET", ip, "tcp", pp.split("/")[1], "DENY", "no-internet")
-        for pp in r.d["host_probe_ports"]:
-            add(src, "PROXMOX-HOST", r.host["mgmt_ip"], "tcp", pp.split("/")[1], "DENY", "no-host-mgmt")
+        for nd, ip in r.host["nodes"].items():
+            for pp in r.d["host_probe_ports"]:
+                add(src, f"PROXMOX-{nd.upper()}", ip, "tcp", pp.split("/")[1], "DENY", "no-host-mgmt")
 
     buf = io.StringIO()
     cw = csv.writer(buf, lineterminator="\n")
@@ -835,7 +858,7 @@ def gen_docs(r: Reg):
             except KeyError:
                 pass
         b = [f"| | |\n|---|---|",
-             f"| VMID / node | {vm['id']} / {r.host['node']} |",
+             f"| VMID / node | {vm['id']} / {r.node_of(vm)} |",
              f"| OS (planned) | {vm['os']} |",
              f"| Template | {vm['template']} |",
              f"| vCPU / RAM / disk | {vm['cpu']} / {vm['ram']} GB / {vm['disk']} GB |",
@@ -888,6 +911,9 @@ def summary(r: Reg):
     print(f"VMs {n[0]} | vCPU {n[1]} | RAM {n[2]} GB | disk {n[3]} GB   (without review-added VMs: {o[0]} | {o[1]} | {o[2]} | {o[3]})")
     print(f"enterprise {sum(v['set']=='enterprise' for v in r.vms)} | practice {sum(v['set']=='practice' for v in r.vms)} | corporate agents {len(corp)}")
     print(f"flows: {sum(f['state']=='baseline' for f in r.flows)} baseline, {sum(f['state']=='gated' for f in r.flows)} gated")
+    for nd in r.host.get("nodes", {}):
+        on = [v for v in r.vms if r.node_of(v) == nd]
+        print(f"node {nd}: {len(on)} VMs | vCPU {sum(v['cpu'] for v in on)} | RAM {sum(v['ram'] for v in on)} GB | disk {sum(v['disk'] for v in on)} GB")
 
 
 def main(argv):

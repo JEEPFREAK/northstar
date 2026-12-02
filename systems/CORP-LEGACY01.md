@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 202 / SET-ME |
+| VMID / node | 202 / blue |
 | OS (planned) | Windows Server 2016 (pending DEC-024 — 2008 R2 SP1 is the classic EternalBlue target) |
 | Template | server2016 |
 | vCPU / RAM / disk | 2 / 4 GB / 80 GB |

@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 430 / SET-ME |
+| VMID / node | 430 / red |
 | OS (planned) | Ubuntu Server 24.04 (Wazuh 4.14.x all-in-one) |
 | Template | ubuntu2404srv |
 | vCPU / RAM / disk | 4 / 8 GB / 80 GB |

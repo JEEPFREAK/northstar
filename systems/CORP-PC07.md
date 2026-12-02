@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 310 / SET-ME |
+| VMID / node | 310 / blue |
 | OS (planned) | Ubuntu Desktop 22.04 |
 | Template | ubuntu2204desk |
 | vCPU / RAM / disk | 2 / 4 GB / 60 GB |

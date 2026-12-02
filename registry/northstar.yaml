@@ -36,12 +36,19 @@ lab:
   time_authority: FW-INT01     # pre-AD; after AD: DC01 is PDC emulator and syncs from FW-INT01
 
 host:
-  node: SET-ME                 # Proxmox node name (single node — bridges have no uplink, so all lab VMs MUST live here)
-  mgmt_ip: SET-ME              # Proxmox management IP (used by isolation tests: every lab zone must FAIL to reach it)
+  cluster: CLL-RVB             # two-node Proxmox cluster, dedicated to this lab (DEC-015, DEC-028)
+  nodes:                       # node name -> management IP (isolation tests: every lab zone must FAIL to reach these)
+    blue: 172.16.0.210
+    red: 172.16.0.220
+  # Lab bridges have no uplink, so a bridge cannot span nodes: every VM on a given bridge must be on the same node.
+  # ns.py check enforces this. Placement per set (a VM may override with `node:`):
+  set_node:
+    enterprise: blue           # firewalls + every enterprise zone
+    practice: red              # self-contained practice lane (vmbr70 only) on separate hardware
   mgmt_bridge: vmbr0
   vm_storage: local-lvm        # must support snapshots incl. EFI/TPM disks (LVM-thin or ZFS; NOT plain directory/raw)
-  iso_storage: local
-  backup_storage: SET-ME       # DEC-006: the existing PBS — its storage ID from Datacenter → Storage
+  iso_storage: local           # assumed default 'local' (dir) storage on each node — confirm it exists on both
+  backup_storage: SET-ME       # DEC-006: PBS not yet attached to CLL-RVB (1 Dec). Interim: cross-node vzdump — runbooks/08
   restore_bridge_offset: 900   # isolated restore-test bridges: vmbr10 -> vmbr910 ... vmbr99 -> vmbr999
   restore_vmid_offset: 9000    # restored copies get VMID + 9000 (e.g. 200 -> 9200)
 

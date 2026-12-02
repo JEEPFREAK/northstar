@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 213 / SET-ME |
+| VMID / node | 213 / blue |
 | OS (planned) | Windows 10 Pro |
 | Template | win10 |
 | vCPU / RAM / disk | 2 / 4 GB / 80 GB |

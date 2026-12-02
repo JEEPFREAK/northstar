@@ -3,7 +3,7 @@
 <!-- BEGIN GENERATED (tools/ns.py) — edits inside this block are overwritten -->
 | | |
 |---|---|
-| VMID / node | 301 / SET-ME |
+| VMID / node | 301 / blue |
 | OS (planned) | Ubuntu Server 20.04.1, GA kernel held + JRE 8u181 + Minecraft 1.8.8 |
 | Template | ubuntu2004 |
 | vCPU / RAM / disk | 4 / 4 GB / 40 GB |
