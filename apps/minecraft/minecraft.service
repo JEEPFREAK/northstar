@@ -1,0 +1,17 @@
+# DMZ-MC01 — /etc/systemd/system/minecraft.service   (runbooks/06 §DMZ-MC01 step 5)
+# Deliberately NO sandboxing (NoNewPrivileges, ProtectSystem, PrivateTmp, ...): the ATK-02 scenario's
+# privilege-escalation and /var/tmp persistence steps depend on a plain service. Do not "harden" this file.
+[Unit]
+Description=Northstar Minecraft 1.8.8 (ATK-02 target)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=minecraft
+WorkingDirectory=/opt/minecraft
+ExecStart=/usr/lib/jvm/jre1.8.0_181/bin/java -Xmx2500M -Xms2500M -jar server.jar nogui
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
