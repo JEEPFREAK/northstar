@@ -40,11 +40,14 @@ host:
   nodes:                       # node name -> management IP (isolation tests: every lab zone must FAIL to reach these)
     blue: 172.16.0.210
     red: 172.16.0.220
-  # Lab bridges have no uplink, so a bridge cannot span nodes: every VM on a given bridge must be on the same node.
-  # ns.py check enforces this. Placement per set (a VM may override with `node:`):
+  # Lab networks (DEC-028, revised 2 Dec): Proxmox SDN **VXLAN** VNets spanning both nodes, so a VM may run on
+  # either node and still reach its zone. `bridge:` fields below = the VNet IDs (E1 to confirm the real names).
+  # Set to "local-bridges" to go back to per-node bridges with no uplink (then ns.py enforces single-node zones).
+  lab_network: sdn-vxlan
+  # Suggested placement (load balancing, not a requirement under VXLAN). A VM may override with `node:`.
   set_node:
-    enterprise: blue           # firewalls + every enterprise zone
-    practice: red              # self-contained practice lane (vmbr70 only) on separate hardware
+    enterprise: blue
+    practice: red
   mgmt_bridge: vmbr0
   vm_storage: local-lvm        # must support snapshots incl. EFI/TPM disks (LVM-thin or ZFS; NOT plain directory/raw)
   iso_storage: local           # assumed default 'local' (dir) storage on each node — confirm it exists on both

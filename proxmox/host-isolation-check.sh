@@ -23,6 +23,7 @@ echo "registry sets: $(sha256sum "$NS_SETS" | cut -c1-16)"
 echo
 
 me=$(hostname)
+sdn=0; [[ "${NS_LAB_NETWORK:-local-bridges}" == sdn-vxlan ]] && sdn=1
 reg_bridge() { # VMID NICIDX -> registered bridge, or empty
   local spec
   for spec in $NS_NICS; do
@@ -35,8 +36,9 @@ reg_bridge() { # VMID NICIDX -> registered bridge, or empty
 while read -r vid vnode; do
   in_list "$vid" $NS_ALL_IDS || continue
   want=$(ns_node "$vid")
-  [[ "$vnode" == "$want" ]] && pass "VM $vid $(ns_name "$vid") is on $vnode" \
-    || fail "VM $vid $(ns_name "$vid") is on $vnode, registry says $want — its bridges have no peers there (migrated?)"
+  if [[ "$vnode" == "$want" ]]; then pass "VM $vid $(ns_name "$vid") is on $vnode"
+  elif (( sdn )); then note "VM $vid $(ns_name "$vid") runs on $vnode (suggested: $want) — fine under VXLAN; update the registry if permanent"
+  else fail "VM $vid $(ns_name "$vid") is on $vnode, registry says $want — its bridges have no peers there (migrated?)"; fi
 done < <(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null |
   python3 -c "import json,sys; [print(r['vmid'], r['node']) for r in json.load(sys.stdin) if r.get('type')=='qemu']")
 
@@ -47,9 +49,15 @@ for b in $NS_LAB_BRIDGES; do
   v4=$(ip -4 -o addr show dev "$b" 2>/dev/null)
   v6=$(ip -6 -o addr show dev "$b" 2>/dev/null)
   [[ -z "$v4" ]] && pass "$b has no IPv4 address" || fail "$b has IPv4 address: $v4"
-  [[ -z "$v6" ]] && pass "$b has no IPv6 address (incl. link-local)" || fail "$b has IPv6 address — host reachable from lab: $v6"
-  d6=$(cat "/proc/sys/net/ipv6/conf/$b/disable_ipv6" 2>/dev/null || echo missing)
-  [[ "$d6" == 1 ]] && pass "$b disable_ipv6=1" || fail "$b disable_ipv6=$d6 (post-up line missing from /etc/network/interfaces?)"
+  if [[ -z "$v6" ]]; then pass "$b has no IPv6 address (incl. link-local)"
+  elif (( sdn )); then note "$b (SDN VNet) has IPv6 link-local — acceptable only with pveproxy LISTEN_IP set (checked below)"
+  else fail "$b has IPv6 address — host reachable from lab: $v6"; fi
+  if (( ! sdn )); then
+    d6=$(cat "/proc/sys/net/ipv6/conf/$b/disable_ipv6" 2>/dev/null || echo missing)
+    [[ "$d6" == 1 ]] && pass "$b disable_ipv6=1" || fail "$b disable_ipv6=$d6 (post-up line missing from /etc/network/interfaces?)"
+  fi
+  mtu=$(cat "/sys/class/net/$b/mtu" 2>/dev/null || echo 0)
+  (( mtu == 0 || mtu >= 1500 )) || note "$b MTU $mtu: every guest NIC on it needs MTU <= $mtu (generated/proxmox/sdn-plan.md §MTU)"
   for port in /sys/class/net/"$b"/brif/*; do
     [[ -e "$port" ]] || continue
     p=$(basename "$port")
@@ -60,8 +68,10 @@ for b in $NS_LAB_BRIDGES; do
       if [[ -z "$rb" ]]; then fail "$b port $p: VM $id net$idx is not in the registry"
       elif [[ "$rb" != "$b" ]]; then fail "$b port $p: VM $id $(ns_name "$id") net$idx belongs on $rb — WRONG NETWORK"
       else pass "$b port $p = $(ns_name "$id") net$idx"; fi
+    elif (( sdn )) && [[ "$p" == vxlan_* ]]; then
+      pass "$b port $p is the SDN VXLAN tunnel"
     else
-      fail "$b has non-VM port $p (physical NIC, bond, VLAN or other bridge?) — bridge must have no uplink"
+      fail "$b has non-VM port $p (physical NIC, bond, VLAN or other bridge?) — lab networks must not touch a real network"
     fi
   done
 done

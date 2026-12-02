@@ -15,8 +15,6 @@ VMs, or Wazuh agent enrolment. Those are Phase 2. The practice lane is the one e
 | E0 Overseer | — | `E0.md` | tonight's unblockers + reviews |
 
 How to build any VM: **runbooks/00-manual-vm-build.md**. Read it before your first VM.
-
-**Two nodes:** enterprise VMs go on **`blue`**, practice-lane VMs on **`red`**. Your build sheet's *Node* row says which. Never migrate a lab VM.
 Flow tests run from the `ns-tools` disk image E1 builds on Wed (attach it as a CD; the lab has no network path out).
 
 ## The schedule (suggested dates — change them here, not in chat)

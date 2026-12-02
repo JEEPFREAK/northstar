@@ -235,9 +235,12 @@ def check(r: Reg) -> bool:
             E(f"{vm['name']}: node {r.node_of(vm)} is not in host.nodes")
         for nic in vm.get("nics", []):
             bridge_nodes[nic["bridge"]].add(r.node_of(vm))
-    for br, ns_ in sorted(bridge_nodes.items()):
-        if len(ns_) > 1:
-            E(f"bridge {br} is used by VMs on several nodes {sorted(ns_)}: lab bridges have no uplink and cannot span nodes")
+    if r.host.get("lab_network", "local-bridges") == "local-bridges":
+        for br, ns_ in sorted(bridge_nodes.items()):
+            if len(ns_) > 1:
+                E(f"bridge {br} is used by VMs on several nodes {sorted(ns_)}: local lab bridges have no uplink and cannot span nodes")
+    elif r.host.get("lab_network") != "sdn-vxlan":
+        E("host.lab_network must be sdn-vxlan or local-bridges")
 
     corp = [v for v in r.vms if v.get("wazuh") == "corp"]
     win = [v for v in corp if v["template"] in WIN_TEMPLATES]
@@ -351,7 +354,7 @@ def gen_interfaces(r: Reg):
     def stanza(name, comment):
         return (f"auto {name}\niface {name} inet manual\n\tbridge-ports none\n\tbridge-stp off\n\tbridge-fd 0\n"
                 f"\tpost-up sysctl -q -w net.ipv6.conf.{name}.disable_ipv6=1\n#{comment}\n\n")
-    out = [f"# {HEADER}\n# Append to /etc/network/interfaces on the Proxmox node, then: ifreload -a\n"
+    out = [f"# {HEADER}\n# ONLY for host.lab_network = local-bridges. With sdn-vxlan use generated/proxmox/sdn-plan.md instead.\n# Append to /etc/network/interfaces on the Proxmox node, then: ifreload -a\n"
            "# No bridge-ports (no physical uplink), no address, IPv6 disabled so the HOST\n"
            "# has no link-local address that lab VMs could reach. Verify: proxmox/host-isolation-check.sh\n\n"]
     for z, n in r.nets.items():
@@ -377,6 +380,7 @@ def gen_sets(r: Reg):
     q("NS_NODES", " ".join(r.host["nodes"]))
     q("NS_MGMT_IPS", " ".join(r.host["nodes"].values()))
     q("NS_NODE_OF", " ".join(f'{v["id"]}={r.node_of(v)}' for v in r.vms))
+    q("NS_LAB_NETWORK", r.host.get("lab_network", "local-bridges"))
     q("NS_VM_STORAGE", r.host["vm_storage"])
     q("NS_BACKUP_STORAGE", r.host["backup_storage"])
     q("NS_RESTORE_BRIDGE_OFFSET", r.host["restore_bridge_offset"])
@@ -534,7 +538,7 @@ def gen_buildsheets(r: Reg):
             bus = t["disk_bus"]
             win = v["template"] in WIN_TEMPLATES
             rows = [
-                ("General", "Node", f"**{r.node_of(v)}**"), ("General", "VM ID", v["id"]), ("General", "Name", v["name"]),
+                ("General", "Node", f"**{r.node_of(v)}**" + (" (suggested; VXLAN lets it run on either node)" if r.host.get("lab_network") == "sdn-vxlan" else "")), ("General", "VM ID", v["id"]), ("General", "Name", v["name"]),
                 ("General", "Resource Pool", f"northstar-{v['set']}"),
                 ("OS", "ISO image", "none — disk is imported (see note)" if t.get("import") else f"{iso}: {t.get('iso')}"),
                 ("OS", "Guest OS type / version", OSTYPE_GUI.get(t["ostype"], t["ostype"])),
@@ -649,6 +653,41 @@ def gen_topology(r: Reg):
            "Allowed traffic between zones: `flow-matrix.md` (everything else is denied and logged).\n",
            "```mermaid", *L, "```", ""]
     w(GEN / "network" / "topology.md", "\n".join(doc))
+
+
+def gen_sdn(r: Reg):
+    if r.host.get("lab_network") != "sdn-vxlan":
+        return
+    peers = ",".join(r.host["nodes"].values())
+    out = [f"# SDN VXLAN plan\n", f"> {HEADER}\n",
+           "Lab networks are Proxmox SDN VNets in one VXLAN zone spanning both nodes (DEC-028). Build in",
+           "Datacenter → SDN, then **Apply**. VNet IDs must match the `bridge:` names in the registry: every build sheet,",
+           "DHCP reservation and check uses them. If you already used other names, tell E0: the registry changes (one",
+           "line per network), not the VMs.\n",
+           "## Zone\n", "| Field | Value |", "|---|---|",
+           "| Type | VXLAN |", "| ID | `nslab` |", f"| Peers | `{peers}` |",
+           "| MTU | **1450** if the cluster network is 1500 (VXLAN adds 50 bytes). If the physical network allows ≥ 1550, set 1500 instead and guests need no change |",
+           "| Nodes | all |\n",
+           "## VNets (no subnets, no gateway: the OPNsense VMs route, Proxmox must not)\n",
+           "| VNet ID | Alias | Tag (VNI) | Zone purpose |", "|---|---|---|---|"]
+    for z, n in r.nets.items():
+        num = int(n["bridge"].replace("vmbr", "") or 0)
+        out.append(f"| `{n['bridge']}` | {z} | {10000 + num} | {n['purpose']} |")
+    out += ["\n## MTU: the one VXLAN gotcha",
+            "With zone MTU 1450, a guest still using 1500 drops large packets: logons, SMB copies and HTTPS stall",
+            "while ping works. Pick one fix and record it in DECISIONS.md:",
+            "1. **Underlay ≥ 1550 bytes** → zone MTU 1500 → nothing to change in guests (best, needs the physical switch/NICs).",
+            "2. **Zone 1450** → VirtIO NICs: set `mtu=1` on each NIC (Hardware → Network Device → MTU = 1, i.e. inherit from the VNet).",
+            "   Intel E1000 NICs (Metasploitable2, a 2008 R2 legacy server) can't do that: set 1450 inside the guest.",
+            "   OPNsense: set MTU 1450 on every interface.",
+            "\nTest from any Linux VM to its gateway: `ping -M do -s 1422 <gw>` must succeed at zone MTU 1450",
+            "(or `-s 1472` at 1500), and one size larger must fail cleanly, not time out.\n",
+            "## Rules that still apply",
+            "- No VNet gets a subnet/gateway in SDN (that would make the *host* a router into the lab).",
+            "- Set `LISTEN_IP` for pveproxy on each node (runbooks/03): SDN bridges get IPv6 link-local addresses,",
+            "  and binding the UI to the management IP is what keeps the lab off the Proxmox UI.",
+            "- Every VM keeps its registry MAC address."]
+    w(GEN / "proxmox" / "sdn-plan.md", "\n".join(out) + "\n")
 
 def gen_dhcp(r: Reg):
     buf = io.StringIO()
@@ -998,6 +1037,7 @@ def main(argv):
             print("Refusing to generate from an invalid registry.")
             return 1
         gen_interfaces(r)
+        gen_sdn(r)
         gen_sets(r)
         gen_create(r)
         gen_clone(r)
