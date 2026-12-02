@@ -1,0 +1,29 @@
+<!-- Northstar custom rules. Installed by create-groups.sh. Starting points: E4 proves each with
+     wazuh-logtest + a real event before CP02 and records the final IDs in the instructor manifests. -->
+<group name="northstar,atk02,">
+  <rule id="100200" level="12">
+    <match>jndi:ldap|jndi:rmi|jndi:dns</match>
+    <description>Northstar: JNDI lookup string in a log (possible Log4Shell attempt)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+  <rule id="100201" level="10">
+    <if_group>audit</if_group>
+    <field name="audit.key">ns_mc_exec</field>
+    <description>Northstar: process started by the Minecraft service account</description>
+    <mitre><id>T1059</id></mitre>
+  </rule>
+  <rule id="100202" level="12">
+    <if_group>audit</if_group>
+    <field name="audit.key">ns_userns</field>
+    <description>Northstar: unprivileged mount/unshare (OverlayFS privilege-escalation pattern)</description>
+    <mitre><id>T1068</id></mitre>
+  </rule>
+</group>
+<group name="northstar,linux,">
+  <rule id="100210" level="8">
+    <if_group>audit</if_group>
+    <field name="audit.key">ns_identity</field>
+    <description>Northstar: change to accounts, sudoers or SSH configuration</description>
+    <mitre><id>T1098</id></mitre>
+  </rule>
+</group>

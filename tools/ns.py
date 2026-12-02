@@ -689,6 +689,45 @@ def gen_sdn(r: Reg):
             "- Every VM keeps its registry MAC address."]
     w(GEN / "proxmox" / "sdn-plan.md", "\n".join(out) + "\n")
 
+
+def agent_groups(r: Reg, vm):
+    t = vm["template"]
+    z = r.primary_zone(vm)
+    if t in WIN_TEMPLATES:
+        g = ["windows-servers" if z == "SRV" else "windows-workstations"]
+    else:
+        g = ["linux-desktops" if "desk" in t else "linux-servers"]
+    if z == "DMZ":
+        g.append("dmz")
+    for sc in r.d.get("scenarios", []):
+        if sc["target"] == vm["name"]:
+            g.append(sc["id"].lower().replace("-", ""))
+    return g
+
+
+def gen_agents(r: Reg):
+    mgr = r.ip_of(r.by_name["SOC-SIEM01"])
+    corp = [v for v in r.vms if v.get("wazuh") == "corp"]
+    out = [f"# Wazuh agent plan (enterprise)\n", f"> {HEADER}\n",
+           f"Manager **SOC-SIEM01 {mgr}**, Wazuh {r.lab['wazuh_version']}, ports {', '.join(map(str, r.lab['wazuh_ports']))}/tcp (flows F09–F11).",
+           "Create the groups on the manager first (`telemetry/agent-groups/`), then install. The enrolment password comes from the",
+           "vault Doc row *Wazuh enrolment password*: the scripts prompt for it; never put it on a command line in docs.\n",
+           f"Gate: **{len(corp)} agents active** ({sum(v['template'] in WIN_TEMPLATES for v in corp)} Windows + "
+           f"{sum(v['template'] not in WIN_TEMPLATES for v in corp)} Linux).\n",
+           "| Host | OS | Groups | Install (from the ns-tools ISO) |", "|---|---|---|---|"]
+    buf = io.StringIO(); cw = csv.writer(buf, lineterminator="\n")
+    cw.writerow(["host", "os", "groups", "manager"])
+    for v in corp:
+        g = ",".join(agent_groups(r, v))
+        if v["template"] in WIN_TEMPLATES:
+            cmd = f"`.\\Install-WazuhAgent.ps1 -Groups {g}`"
+        else:
+            cmd = f"`sudo ./install-wazuh-agent.sh {g}`"
+        out.append(f"| {v['name']} | {v['os'].split('(')[0].strip()} | `{g}` | {cmd} |")
+        cw.writerow([v["name"], v["os"], g, mgr])
+    w(GEN / "telemetry" / "agent-plan.md", "\n".join(out) + "\n")
+    w(GEN / "telemetry" / "agent-plan.csv", buf.getvalue())
+
 def gen_dhcp(r: Reg):
     buf = io.StringIO()
     cw = csv.writer(buf, lineterminator="\n")
@@ -1046,6 +1085,7 @@ def main(argv):
         gen_opnsense(r)
         gen_flow_matrix(r)
         gen_topology(r)
+        gen_agents(r)
         t = gen_tests(r)
         gen_tables(r)
         c = gen_docs(r)
