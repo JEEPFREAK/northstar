@@ -1,0 +1,8 @@
+# DMZ-MC01 — keys to set in /opt/minecraft/server.properties after the first start has generated the file.
+# Leave every other key at its default. Record the final file's SHA-256 in systems/DMZ-MC01.md.
+online-mode=false
+server-ip=10.10.20.20
+server-port=25565
+motd=Northstar Industries
+enable-rcon=false
+white-list=false

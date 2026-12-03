@@ -1,0 +1,7 @@
+## Northstar baseline audit rules (all Linux agents). Install: copy to /etc/audit/rules.d/, then: augenrules --load
+-w /etc/passwd -p wa -k ns_identity
+-w /etc/shadow -p wa -k ns_identity
+-w /etc/group -p wa -k ns_identity
+-w /etc/sudoers -p wa -k ns_identity
+-w /etc/sudoers.d/ -p wa -k ns_identity
+-w /etc/ssh/sshd_config -p wa -k ns_identity

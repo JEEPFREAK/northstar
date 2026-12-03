@@ -1,7 +1,7 @@
 # Scenario manifest — TEMPLATE
 
-> Copy into the **instructor repo** (`northstar-instructor/scenarios/ATK-xx.md`). Never commit a filled-in manifest to the
-> engineers' repo. Nothing is applied to the range until the overseer signs §8.
+> Copy into `instructor/scenarios/ATK-xx.md`. Flag values, weak passwords and answers go in the Lab accounts Doc, never in the
+> repo. Nothing is applied to the range until the overseer signs §8.
 
 1. **ID / title / tier:** ATK-__ / ______ / core | advanced
 2. **Learning objective (Red) / (Blue):**

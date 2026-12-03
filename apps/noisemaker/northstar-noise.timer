@@ -1,0 +1,9 @@
+# /etc/systemd/system/northstar-noise.timer   then: systemctl enable --now northstar-noise.timer
+[Unit]
+Description=Run Northstar background traffic every few minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=3min
+RandomizedDelaySec=90
+[Install]
+WantedBy=timers.target

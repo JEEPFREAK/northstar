@@ -33,8 +33,8 @@ Rule: **every row has at least two named humans, and at least one of them is not
 | 1 | Physical host: location, power, BIOS/IPMI password | Vault Doc | E1 | SPONSOR (Josh) | Kit |
 | 2 | Proxmox `root@pam` + 2FA recovery codes | Vault Doc | E0 | E0D | **Kit (paper)** |
 | 3 | Proxmox Backup Server admin + **encryption key** (if used) | Vault Doc | E0 | E1 | **Kit (key as paper/QR)** |
-| 4 | Git organisation owner (`northstar-range`) | — | E0 | SPONSOR (Josh) | — (≥2 owners) |
-| 5 | Instructor repo (`northstar-instructor`) | — | E0 | E0D + SPONSOR | — |
+| 4 | GitHub repo `JEEPFREAK/northstar` (move to an organisation so Josh can co-own, DEC-010) | — | E0 | SPONSOR (Josh) | — (≥2 owners) |
+| 5 | Instructor material: `instructor/` in the same repo; flag/credential values in the Lab accounts Doc | — | E0 | E0D + SPONSOR | — |
 | 6 | **Vault Google Doc itself** — owning account password + 2FA + account-recovery | — | E0 | SPONSOR (Josh) | **Kit (recovery codes)** |
 | 7 | Notion workspace (if kept as the read-only view) | — | E0 | E0D | — |
 | 8 | Windows licences / media source account | Vault Doc | E2 | SPONSOR (Josh) | — |
