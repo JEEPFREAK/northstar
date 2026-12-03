@@ -1,0 +1,10 @@
+<!-- Paste inside <ossec_config> in /var/ossec/etc/ossec.conf on SOC-SIEM01, then restart wazuh-manager.
+     FW-INT01 sends from its SOC interface (10.10.50.1); FW-EDGE01 arrives via TRANSIT (10.10.99.1, no NAT). -->
+<remote>
+  <connection>syslog</connection>
+  <port>514</port>
+  <protocol>udp</protocol>
+  <allowed-ips>10.10.50.1</allowed-ips>
+  <allowed-ips>10.10.99.1</allowed-ips>
+  <local_ip>10.10.50.10</local_ip>
+</remote>

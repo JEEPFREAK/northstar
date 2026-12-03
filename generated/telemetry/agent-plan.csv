@@ -1,0 +1,15 @@
+host,os,groups,manager
+CORP-DC01,Windows Server 2022,"windows-servers,atk06",10.10.50.10
+CORP-FS01,Windows Server 2022,"windows-servers,atk04",10.10.50.10
+CORP-LEGACY01,Windows Server 2016 (pending DEC-024 — 2008 R2 SP1 is the classic EternalBlue target),"windows-servers,atk05",10.10.50.10
+CORP-PC01,Windows 11 Pro,windows-workstations,10.10.50.10
+CORP-PC02,Windows 11 Pro,windows-workstations,10.10.50.10
+CORP-PC03,Windows 11 Pro,windows-workstations,10.10.50.10
+CORP-PC04,Windows 10 Pro,windows-workstations,10.10.50.10
+CORP-PC05,Windows 11 Pro,windows-workstations,10.10.50.10
+CORP-PC06,Windows 10 Pro,windows-workstations,10.10.50.10
+DMZ-WEB01,Ubuntu Server 22.04,"linux-servers,dmz,atk01",10.10.50.10
+DMZ-MC01,"Ubuntu Server 20.04.1, GA kernel held + JRE 8u181 + Minecraft 1.8.8","linux-servers,dmz,atk02",10.10.50.10
+DMZ-DEV01,Ubuntu Server 22.04,"linux-servers,dmz,atk03",10.10.50.10
+CORP-PC07,Ubuntu Desktop 22.04,linux-desktops,10.10.50.10
+CORP-PC08,Ubuntu Desktop 22.04,linux-desktops,10.10.50.10
