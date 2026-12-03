@@ -38,7 +38,7 @@ Before CP02: reboot each app VM and confirm services come back by themselves (`s
 ## DMZ-MC01 — Log4Shell target (ATK-02), from the overseer's prior lab ("561 ENV SETUP")
 
 **Only the target build and its detection live here.** The attacker chain (LDAP referrer, class file, shell, privilege
-escalation, persistence) is the instructor's existing writeup and lives in `northstar-instructor/scenarios/ATK-02.md`.
+escalation, persistence) is the instructor's existing writeup and lives in `instructor/scenarios/ATK-02.md`.
 
 ### What changes from the original flat-network notes
 

@@ -22,11 +22,11 @@ Source of truth is the git repo; this file imports into Notion as a view. Tick a
 - [ ] Download + hash this week: Ubuntu 20.04.1 ISO, JRE + JDK 8u181, Minecraft 1.8.8 server jar (instructor artifact store for the JDK/Red tooling) [NEW 1 Dec]
 - [ ] DEC-025 offline Minecraft client: prove a scripted client can join `online-mode=false` and chat [NEW 1 Dec]
 - [ ] DEC-027 build Red-side tooling outside the lab (LDAP-referrer jar, privesc build on Ubuntu 20.04, compiled class) → instructor ISO [NEW 1 Dec]
-- [ ] Move the "561 ENV SETUP" notes + EternalBlue notes into `northstar-instructor/reference/`; fill ATK-02/ATK-05 manifests [NEW 1 Dec]
+- [ ] Move the "561 ENV SETUP" notes + EternalBlue notes into `instructor/reference/`; fill ATK-02/ATK-05 manifests [NEW 1 Dec]
 - [ ] Still open: DEC-010 repo/org ownership · DEC-012 offline method · DEC-013 DVWA vs custom ATK-01 target
 - [ ] Stand up the two vault Google Docs from `policy/vault-doc-TEMPLATE.md` in an institution Shared Drive (DEC-011 guardrails) [NEW]
 - [ ] Fill `host.node` / `host.mgmt_ip` / `host.backup_storage` and the ISO filenames in the registry; rerun `ns.py check` [NEW]
-- [ ] Create the `northstar-range` and `northstar-instructor` repos under the institution's organisation [NEW]
+- [x] Repo `JEEPFREAK/northstar` (private) with `instructor/` inside (DEC-010, 2 Dec). Later: move to an organisation so Josh can co-own
 
 ## Phase 1
 
